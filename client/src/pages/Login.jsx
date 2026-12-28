@@ -3,6 +3,16 @@ import { Link, useNavigate, useLocation, Navigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { authService } from '../services/authService';
 import { getRoleDashboard } from '../utils/roles';
+import { Logo } from '../components/common/Logo';
+import { MatchTile } from '../components/common/MatchTile';
+import { Card } from '../components/common/Card';
+import { Button } from '../components/common/Button';
+
+const FULL_TILE_BREAKDOWN = {
+  skills: { score: 100, applicable: true },
+  github: { score: 100, applicable: true },
+  availability: { score: 100, applicable: true },
+};
 
 export function Login() {
   const { isAuthenticated, role, login } = useAuth();
@@ -24,11 +34,14 @@ export function Login() {
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const searchParams = new URLSearchParams(location.search);
-  const isSessionExpired = searchParams.get('expired') === 'true' || location.state?.expired;
+  const isSessionExpired =
+    searchParams.get('expired') === 'true' || location.state?.expired;
   const sessionExpiredMessage =
-    location.state?.message || (isSessionExpired ? 'Your session has expired. Please log in again.' : null);
+    location.state?.message ||
+    (isSessionExpired
+      ? 'Your session has expired. Please log in again.'
+      : null);
 
-  // If already authenticated, redirect to role-based dashboard
   if (isAuthenticated) {
     return <Navigate to={getRoleDashboard(role)} replace />;
   }
@@ -72,7 +85,6 @@ export function Login() {
     e.preventDefault();
     setServerError(null);
 
-    // Validate all fields
     const errors = {
       email: validateField('email', formData.email),
       password: validateField('password', formData.password),
@@ -94,32 +106,40 @@ export function Login() {
       });
 
       if (result.success && result.token && result.user) {
-        // Store in AuthContext & localStorage
         login(result.user, result.token);
 
-        // Check if recruiter is pending approval
-        if (result.user.role === 'recruiter' && result.user.status === 'pending') {
-          // If pending approval, still logged in with limited state or redirect to dashboard
+        if (
+          result.user.role === 'recruiter' &&
+          result.user.status === 'pending'
+        ) {
           const fromPath = location.state?.from?.pathname;
-          const target = fromPath && fromPath.startsWith('/recruiter') ? fromPath : '/recruiter/dashboard';
+          const target =
+            fromPath && fromPath.startsWith('/recruiter')
+              ? fromPath
+              : '/recruiter/dashboard';
           navigate(target, { replace: true });
         } else {
           const fromPath = location.state?.from?.pathname;
           const defaultDash = getRoleDashboard(result.user.role);
-          const target = fromPath && fromPath.startsWith(`/${result.user.role}`) ? fromPath : defaultDash;
+          const target =
+            fromPath && fromPath.startsWith(`/${result.user.role}`)
+              ? fromPath
+              : defaultDash;
           navigate(target, { replace: true });
         }
       } else {
         setServerError({
           title: 'Authentication Error',
-          message: result.message || 'Unable to log in. Please check your credentials.',
+          message:
+            result.message || 'Unable to log in. Please check your credentials.',
         });
       }
     } catch (err) {
       if (!err.response) {
         setServerError({
           title: 'Connection error',
-          message: "Can't reach the server. Check your connection and try again in a moment.",
+          message:
+            "Can't reach the server. Check your connection and try again in a moment.",
         });
       } else if (err.response.status === 429) {
         setServerError({
@@ -134,12 +154,12 @@ export function Login() {
       } else if (err.response.status === 401) {
         setServerError({
           title: 'Invalid credentials.',
-          message: err.response.data?.message || 'Invalid email or password.',
+          message:
+            err.response.data?.message || 'Invalid email or password.',
         });
       } else {
         const resp = err.response?.data;
         if (resp?.errors && Array.isArray(resp.errors)) {
-          // Validation errors from express-validator
           const newFieldErrors = {};
           resp.errors.forEach((e) => {
             if (e.path) newFieldErrors[e.path] = e.msg;
@@ -152,7 +172,8 @@ export function Login() {
         } else {
           setServerError({
             title: 'Unable to log in',
-            message: resp?.message || 'Please check your credentials and try again.',
+            message:
+              resp?.message || 'Please check your credentials and try again.',
           });
         }
       }
@@ -162,137 +183,161 @@ export function Login() {
   };
 
   return (
-    <div className="flex items-center justify-center py-6 md:py-12">
-      <div className="w-full max-w-md bg-surface-container-lowest border border-border-hairline p-8 md:p-12 relative overflow-hidden">
-        {/* Decorative Top Accent */}
-        <div className="absolute top-0 left-0 w-full h-1 bg-primary"></div>
+    <div className="max-w-[1040px] mx-auto px-4 sm:px-8 py-8 sm:py-12">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6 sm:gap-8 items-stretch">
+        {/* Dark Brand Panel matching design-reference/Auth.html */}
+        <Card
+          tone="dark"
+          padding="lg"
+          className="hidden md:flex flex-col justify-between gap-10 p-10"
+        >
+          <h2 className="font-display text-[48px] lg:text-[56px] font-extrabold tracking-[-0.045em] leading-[0.96] text-white">
+            Skills over
+            <br />
+            resumes.
+          </h2>
 
-        {/* Header matching stitch_talent_match_web_ui/talent_match_login */}
-        <div className="text-center mb-10">
-          <h1 className="font-display-xl text-3xl md:text-4xl font-extrabold text-primary tracking-tighter mb-2">
-            TALENT MATCH
-          </h1>
-          <p className="font-headline-md text-base md:text-lg text-on-surface uppercase tracking-wider font-semibold">
-            LOGIN
-          </p>
-        </div>
-
-        {/* Session Expired Notice */}
-        {sessionExpiredMessage && (
-          <div className="flex items-center gap-3 p-3.5 mb-6 bg-error-container text-on-error-container border border-error/30 text-xs font-label-mono">
-            <span className="material-symbols-outlined text-[18px] text-error shrink-0">lock_clock</span>
-            <span>{sessionExpiredMessage}</span>
-          </div>
-        )}
-
-        {/* Redirect Notice if coming from a protected route */}
-        {location.state?.from && (
-          <div className="p-3 mb-6 bg-surface-container border border-border-hairline text-xs font-label-mono text-primary">
-            Please log in to access <span className="font-bold">{location.state.from.pathname}</span>
-          </div>
-        )}
-
-        {/* Server Error Alert */}
-        {serverError && (
-          <div className="flex items-start space-x-3 p-4 bg-error-container text-on-error-container border-l-4 border-error mb-6">
-            <span className="material-symbols-outlined text-error text-xl">error</span>
-            <div>
-              <p className="font-label-sm text-xs font-bold text-error">{serverError.title}</p>
-              <p className="font-body-md text-xs text-error mt-0.5">{serverError.message}</p>
-            </div>
-          </div>
-        )}
-
-        {/* Login Form */}
-        <form onSubmit={handleSubmit} className="space-y-6" noValidate>
-          {/* Email Address */}
-          <div className="space-y-1">
-            <label
-              className="block font-label-mono text-xs text-on-surface-variant uppercase tracking-wider"
-              htmlFor="email"
-            >
-              Email Address
-            </label>
-            <input
-              id="email"
-              name="email"
-              type="email"
-              required
-              aria-invalid={Boolean(fieldErrors.email)}
-              value={formData.email}
-              onChange={handleChange}
-              onBlur={handleBlur}
-              placeholder="Enter your email"
-              className={`w-full bg-transparent border-0 border-b-2 ${
-                fieldErrors.email ? 'border-error' : 'border-border-hairline focus:border-primary'
-              } focus:ring-0 px-0 py-2.5 font-body-md text-base text-on-surface placeholder:text-text-muted transition-colors rounded-none outline-none`}
+          <div className="py-2">
+            <MatchTile
+              score={100}
+              breakdown={FULL_TILE_BREAKDOWN}
+              size={220}
+              variant="float"
             />
-            {fieldErrors.email && (
-              <p className="text-xs font-label-mono text-error mt-1">{fieldErrors.email}</p>
-            )}
           </div>
 
-          {/* Password */}
-          <div className="space-y-1">
-            <div className="flex justify-between items-end">
+          <p className="font-body text-[15px] text-[#aaaaaa]">
+            Your match, built from what you have made.
+          </p>
+        </Card>
+
+        {/* Login Form Card */}
+        <Card padding="lg" className="flex flex-col justify-center gap-5 sm:p-8">
+          <Logo size={26} wordmarkClassName="text-[21px]" className="text-[#121212]" />
+
+          <h1 className="font-display text-[36px] sm:text-[48px] font-extrabold tracking-[-0.045em] leading-[0.98] text-[#121212]">
+            Welcome back
+          </h1>
+
+          {/* Session Expired Notice */}
+          {sessionExpiredMessage && (
+            <div
+              role="alert"
+              className="px-4 py-3 rounded-[14px] border-[1.5px] border-[#ba1a1a] text-[#ba1a1a] text-[14px]"
+            >
+              {sessionExpiredMessage}
+            </div>
+          )}
+
+          {/* Redirect Notice */}
+          {location.state?.from && (
+            <div className="px-4 py-3 rounded-[14px] bg-[#f3f3f3] border border-[#dcdcdc] text-[13px] font-mono text-[#121212]">
+              Please log in to access{' '}
+              <span className="font-semibold">{location.state.from.pathname}</span>
+            </div>
+          )}
+
+          {/* Server Error Alert */}
+          {serverError && (
+            <div
+              role="alert"
+              className="px-4 py-3 rounded-[14px] border-[1.5px] border-[#ba1a1a] text-[#ba1a1a] text-[14px]"
+            >
+              <p className="font-display font-bold text-[14px]">
+                {serverError.title}
+              </p>
+              <p className="font-body text-[13px] mt-0.5">{serverError.message}</p>
+            </div>
+          )}
+
+          <form onSubmit={handleSubmit} className="flex flex-col gap-4" noValidate>
+            <div className="flex flex-col gap-1.5">
               <label
-                className="block font-label-mono text-xs text-on-surface-variant uppercase tracking-wider"
+                htmlFor="email"
+                className="font-display font-bold text-[15px] text-[#121212]"
+              >
+                Email
+              </label>
+              <input
+                id="email"
+                name="email"
+                type="email"
+                autoComplete="email"
+                required
+                aria-invalid={Boolean(fieldErrors.email)}
+                aria-describedby={fieldErrors.email ? 'login-email-error' : undefined}
+                value={formData.email}
+                onChange={handleChange}
+                onBlur={handleBlur}
+                placeholder="Enter your email"
+                className={`tm-input w-full ${
+                  fieldErrors.email ? 'tm-input-error' : ''
+                }`}
+              />
+              {fieldErrors.email && (
+                <p
+                  id="login-email-error"
+                  className="font-mono text-xs text-[#ba1a1a]"
+                >
+                  {fieldErrors.email}
+                </p>
+              )}
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <label
                 htmlFor="password"
+                className="font-display font-bold text-[15px] text-[#121212]"
               >
                 Password
               </label>
-              <a
-                href="#"
-                onClick={(e) => e.preventDefault()}
-                className="font-label-sm text-xs text-text-muted hover:text-primary transition-colors"
-              >
-                Forgot Password?
-              </a>
+              <input
+                id="password"
+                name="password"
+                type="password"
+                autoComplete="current-password"
+                required
+                aria-invalid={Boolean(fieldErrors.password)}
+                aria-describedby={
+                  fieldErrors.password ? 'login-password-error' : undefined
+                }
+                value={formData.password}
+                onChange={handleChange}
+                onBlur={handleBlur}
+                placeholder="Enter your password"
+                className={`tm-input w-full ${
+                  fieldErrors.password ? 'tm-input-error' : ''
+                }`}
+              />
+              {fieldErrors.password && (
+                <p
+                  id="login-password-error"
+                  className="font-mono text-xs text-[#ba1a1a]"
+                >
+                  {fieldErrors.password}
+                </p>
+              )}
             </div>
-            <input
-              id="password"
-              name="password"
-              type="password"
-              required
-              aria-invalid={Boolean(fieldErrors.password)}
-              value={formData.password}
-              onChange={handleChange}
-              onBlur={handleBlur}
-              placeholder="Enter your password"
-              className={`w-full bg-transparent border-0 border-b-2 ${
-                fieldErrors.password ? 'border-error' : 'border-border-hairline focus:border-primary'
-              } focus:ring-0 px-0 py-2.5 font-body-md text-base text-on-surface placeholder:text-text-muted transition-colors rounded-none outline-none`}
-            />
-            {fieldErrors.password && (
-              <p className="text-xs font-label-mono text-error mt-1">{fieldErrors.password}</p>
-            )}
-          </div>
 
-          {/* Submit Button */}
-          <button
-            type="submit"
-            disabled={isSubmitting}
-            className="w-full bg-primary text-on-primary font-headline-md text-sm md:text-base py-4 px-6 hover:bg-match-indicator disabled:opacity-60 transition-colors duration-300 flex items-center justify-center group border border-primary uppercase tracking-wider font-bold cursor-pointer"
-          >
-            <span>{isSubmitting ? 'SIGNING IN...' : 'SIGN IN'}</span>
-            <span className="material-symbols-outlined ml-2 text-lg transform group-hover:translate-x-1 transition-transform">
-              arrow_forward
-            </span>
-          </button>
-        </form>
+            <Button
+              type="submit"
+              disabled={isSubmitting}
+              className="w-full mt-2"
+            >
+              {isSubmitting ? 'Signing in...' : 'Sign in'}
+            </Button>
+          </form>
 
-        {/* Footer Link */}
-        <div className="mt-8 text-center border-t border-border-hairline pt-6">
-          <p className="font-body-md text-xs md:text-sm text-on-surface-variant">
-            Don't have an account?{' '}
+          <p className="font-body text-[15px] text-[#595959] pt-1">
+            New here?{' '}
             <Link
               to="/register"
-              className="font-bold text-primary underline hover:text-match-indicator transition-colors ml-1"
+              className="inline-flex items-center min-h-[44px] font-bold text-[#121212] hover:text-[#0055ff] underline transition-colors"
             >
               Register
             </Link>
           </p>
-        </div>
+        </Card>
       </div>
     </div>
   );

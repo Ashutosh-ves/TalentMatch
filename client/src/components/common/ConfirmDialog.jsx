@@ -22,10 +22,8 @@ export function ConfirmDialog({
   useEffect(() => {
     if (!isOpen) return;
 
-    // Save previous active element to restore focus when closing
     previouslyFocusedElementRef.current = document.activeElement;
 
-    // Focus first focusable element or the dialog
     const focusableElements = dialogRef.current?.querySelectorAll(
       'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
     );
@@ -34,14 +32,12 @@ export function ConfirmDialog({
     }
 
     const handleKeyDown = (e) => {
-      // Esc key closes modal
       if (e.key === 'Escape') {
         e.preventDefault();
         onCloseRef.current?.();
         return;
       }
 
-      // Trap focus inside modal
       if (e.key === 'Tab' && dialogRef.current) {
         const focusables = Array.from(
           dialogRef.current.querySelectorAll(
@@ -55,13 +51,11 @@ export function ConfirmDialog({
         const lastElement = focusables[focusables.length - 1];
 
         if (e.shiftKey) {
-          // Shift + Tab
           if (document.activeElement === firstElement) {
             e.preventDefault();
             lastElement.focus();
           }
         } else {
-          // Tab
           if (document.activeElement === lastElement) {
             e.preventDefault();
             firstElement.focus();
@@ -71,8 +65,6 @@ export function ConfirmDialog({
     };
 
     document.addEventListener('keydown', handleKeyDown);
-
-    // Disable background scrolling when modal is open
     const originalOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
 
@@ -97,7 +89,7 @@ export function ConfirmDialog({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs transition-opacity animate-in fade-in duration-150"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-[2px]"
       onClick={handleBackdropClick}
       data-testid="modal-backdrop"
     >
@@ -107,49 +99,50 @@ export function ConfirmDialog({
         aria-modal="true"
         aria-labelledby="confirm-dialog-title"
         aria-describedby="confirm-dialog-description"
-        className="relative w-full max-w-md bg-surface-container-lowest border border-border-hairline p-6 md:p-8 shadow-2xl overflow-hidden"
+        className="relative w-full max-w-md bg-white border-[1.5px] border-[#dcdcdc] rounded-[24px] p-6 sm:p-8 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Accent bar */}
-        <div
-          className={`absolute top-0 left-0 w-full h-1 ${
-            isDanger ? 'bg-error' : 'bg-primary'
-          }`}
-        />
-
-        {/* Title */}
+        {/* Title & Close Button */}
         <div className="flex items-start justify-between gap-4 mb-3">
           <h2
             id="confirm-dialog-title"
-            className="font-headline-md text-lg md:text-xl font-bold text-primary"
+            className="font-display-xl text-2xl font-extrabold tracking-[-0.03em] text-[#121212] leading-tight"
           >
             {title}
           </h2>
           <button
             type="button"
             onClick={onClose}
-            className="text-text-muted hover:text-primary transition-colors p-1 -mr-2 -mt-1 font-bold text-xl leading-none cursor-pointer"
+            className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] -mr-3 -mt-2 rounded-full text-[#595959] hover:text-[#121212] hover:bg-[#f3f3f3] transition-colors cursor-pointer"
             aria-label="Close dialog"
           >
-            ×
+            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+              <path
+                d="M3 3l10 10M13 3L3 13"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+              />
+            </svg>
           </button>
         </div>
 
         {/* Description */}
         <div
           id="confirm-dialog-description"
-          className="font-body-md text-xs md:text-sm text-text-muted leading-relaxed mb-6"
+          className="font-body-md text-[15px] text-[#595959] leading-relaxed mb-7"
         >
           {description}
         </div>
 
         {/* Actions */}
-        <div className="flex items-center justify-end gap-3 font-label-mono text-xs">
+        <div className="flex flex-wrap items-center justify-end gap-3">
           <button
             type="button"
             onClick={onClose}
             disabled={isLoading}
-            className="px-4 py-2.5 border border-border-hairline text-primary uppercase tracking-wider hover:bg-surface-container transition-colors disabled:opacity-50 cursor-pointer"
+            className="tm-pill-btn bg-white text-[#121212] border-[1.5px] border-[#121212] hover:bg-[#f3f3f3] disabled:opacity-50"
           >
             {cancelText}
           </button>
@@ -158,10 +151,10 @@ export function ConfirmDialog({
             type="button"
             onClick={onConfirm}
             disabled={isLoading}
-            className={`px-5 py-2.5 uppercase tracking-wider font-bold transition-colors disabled:opacity-50 cursor-pointer ${
+            className={`tm-pill-btn disabled:opacity-50 ${
               isDanger
-                ? 'bg-error text-on-error hover:bg-red-700'
-                : 'bg-primary text-on-primary hover:bg-secondary'
+                ? 'bg-[#ba1a1a] text-white border-[1.5px] border-[#ba1a1a] hover:bg-[#93000a]'
+                : 'bg-[#121212] text-white border-[1.5px] border-[#121212] hover:bg-[#0055ff] hover:border-[#0055ff]'
             }`}
           >
             {isLoading ? 'Processing...' : confirmText}
@@ -173,4 +166,3 @@ export function ConfirmDialog({
 }
 
 export default ConfirmDialog;
-

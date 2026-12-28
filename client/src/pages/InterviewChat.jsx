@@ -7,6 +7,51 @@ import { useDebounce } from '../hooks/useDebounce';
 import messageService from '../services/messageService';
 import applicationService from '../services/applicationService';
 import openingService from '../services/openingService';
+import { MatchTile } from '../components/common/MatchTile';
+import { StatusBadge } from '../components/common/StatusBadge';
+import { Card } from '../components/common/Card';
+import { Button } from '../components/common/Button';
+import { EmptyState } from '../components/common/EmptyState';
+import { Skeleton } from '../components/common/Skeleton';
+
+const SearchIcon = () => (
+  <svg
+    width="16"
+    height="16"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    <circle cx="11" cy="11" r="7" />
+    <path d="M21 21l-4.35-4.35" />
+  </svg>
+);
+
+const PresenceBadge = ({ online }) => (
+  <span
+    className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-[40px] font-mono text-[11px] border ${
+      online
+        ? 'bg-[#0055ff]/10 text-[#0041c9] border-[#0055ff]/30'
+        : 'bg-[#f3f3f3] text-[#595959] border-[#dcdcdc]'
+    }`}
+  >
+    <svg width="8" height="8" viewBox="0 0 8 8" aria-hidden="true" className="shrink-0">
+      <circle
+        cx="4"
+        cy="4"
+        r="3.2"
+        fill={online ? '#0055FF' : 'none'}
+        stroke={online ? '#0055FF' : '#595959'}
+        strokeWidth="1.2"
+      />
+    </svg>
+    <span>{online ? 'Online' : 'Offline'}</span>
+  </span>
+);
 
 export function InterviewChat() {
   const { applicationId: routeAppId } = useParams();
@@ -22,22 +67,34 @@ export function InterviewChat() {
   const [isOtherUserTyping, setIsOtherUserTyping] = useState(false);
   const [otherUserTypingName, setOtherUserTypingName] = useState('');
   const [onlineUsers, setOnlineUsers] = useState(new Set());
-  const [sidebarOpen, setSidebarOpen] = useState(false);
   const [incomingMessages, setIncomingMessages] = useState([]);
+  const [sendError, setSendError] = useState(null);
 
-  const messagesEndRef = useRef(null);
+  const mobileShowThread = Boolean(routeAppId);
+
+  const messagesContainerRef = useRef(null);
   const lastTypingEmitRef = useRef(0);
   const idleStopTypingTimeoutRef = useRef(null);
   const isCurrentlyTypingRef = useRef(false);
 
   // 1. Fetch conversations list for sidebar
-  const { data: myAppsData } = useQuery({
+  const {
+    data: myAppsData,
+    isLoading: isMyAppsLoading,
+    error: myAppsError,
+    refetch: refetchMyApps,
+  } = useQuery({
     queryKey: ['myApplications'],
     queryFn: () => applicationService.getMyApplications(),
     enabled: role === 'student',
   });
 
-  const { data: myOpeningsData } = useQuery({
+  const {
+    data: myOpeningsData,
+    isLoading: isOpeningsLoading,
+    error: openingsError,
+    refetch: refetchOpenings,
+  } = useQuery({
     queryKey: ['myOpenings'],
     queryFn: () => openingService.getMyOpenings(),
     enabled: role === 'recruiter',
@@ -45,7 +102,12 @@ export function InterviewChat() {
 
   const recruiterOpenings = myOpeningsData?.openings || [];
 
-  const { data: recruiterAppsData } = useQuery({
+  const {
+    data: recruiterAppsData,
+    isLoading: isRecruiterAppsLoading,
+    error: recruiterAppsError,
+    refetch: refetchRecruiterApps,
+  } = useQuery({
     queryKey: ['allRecruiterApplications', recruiterOpenings.map((o) => o._id).join(',')],
     queryFn: async () => {
       const all = await Promise.all(
@@ -62,6 +124,22 @@ export function InterviewChat() {
     },
     enabled: role === 'recruiter' && recruiterOpenings.length > 0,
   });
+
+  const isConvsLoading =
+    (role === 'student' && isMyAppsLoading) ||
+    (role === 'recruiter' && (isOpeningsLoading || isRecruiterAppsLoading));
+
+  const convsError =
+    role === 'student' ? myAppsError : openingsError || recruiterAppsError;
+
+  const refetchConvs = () => {
+    if (role === 'student') {
+      refetchMyApps();
+    } else if (role === 'recruiter') {
+      refetchOpenings();
+      if (recruiterOpenings.length > 0) refetchRecruiterApps();
+    }
+  };
 
   // 2. Derive active application ID
   const fallbackAppId = useMemo(() => {
@@ -91,26 +169,38 @@ export function InterviewChat() {
 
   const currentApplication = currentAppData?.application;
 
-  // Build the list of active conversations
+  // Build active conversations list
   const conversationsList = useMemo(() => {
     let list = [];
     if (role === 'student') {
       const apps = myAppsData?.applications || [];
-      list = apps.filter((a) => a.status === 'shortlisted' || a.status === 'accepted');
+      list = apps.filter(
+        (a) => a.status === 'shortlisted' || a.status === 'accepted'
+      );
     } else if (role === 'recruiter') {
       const apps = recruiterAppsData || [];
-      list = apps.filter((a) => a.status === 'shortlisted' || a.status === 'accepted');
+      list = apps.filter(
+        (a) => a.status === 'shortlisted' || a.status === 'accepted'
+      );
     }
 
-    if (currentApplication && !list.some((a) => a._id === currentApplication._id)) {
+    if (
+      currentApplication &&
+      !list.some((a) => a._id === currentApplication._id)
+    ) {
       list = [currentApplication, ...list];
     }
 
     return list;
   }, [role, myAppsData, recruiterAppsData, currentApplication]);
 
-  // 4. Fetch message history for the active application
-  const { data: messagesData, isLoading: isMessagesLoading } = useQuery({
+  // 4. Fetch message history for active application
+  const {
+    data: messagesData,
+    isLoading: isMessagesLoading,
+    error: messagesError,
+    refetch: refetchMessages,
+  } = useQuery({
     queryKey: ['messages', activeAppId],
     queryFn: () => messageService.getMessageHistory(activeAppId),
     enabled: !!activeAppId,
@@ -139,24 +229,23 @@ export function InterviewChat() {
 
     if (!socket || !isConnected || !activeAppId) return;
 
-    // Join application chat room
     socket.emit('join_room', { applicationId: activeAppId });
 
-    // Listener for room entry response (contains currently online user IDs)
     const handleJoinedRoom = (data) => {
-      if (data?.applicationId === activeAppId && Array.isArray(data.onlineUserIds)) {
+      if (
+        data?.applicationId === activeAppId &&
+        Array.isArray(data.onlineUserIds)
+      ) {
         setOnlineUsers(new Set(data.onlineUserIds.map(String)));
       }
     };
 
-    // Presence: user joined the room
     const handleUserOnline = (data) => {
       if (data?.applicationId === activeAppId && data?.userId) {
         setOnlineUsers((prev) => new Set([...prev, String(data.userId)]));
       }
     };
 
-    // Presence: user left or disconnected from the room
     const handleUserOffline = (data) => {
       if (data?.applicationId === activeAppId && data?.userId) {
         setOnlineUsers((prev) => {
@@ -167,7 +256,6 @@ export function InterviewChat() {
       }
     };
 
-    // Listener for new messages
     const handleReceiveMessage = (newMessage) => {
       if (newMessage && newMessage.applicationId === activeAppId) {
         setIncomingMessages((prev) => {
@@ -178,16 +266,21 @@ export function InterviewChat() {
       }
     };
 
-    // Listeners for typing indicators from the server relay
     const handleTyping = (data) => {
-      if (data?.applicationId === activeAppId && String(data?.userId) !== String(currentUserId)) {
+      if (
+        data?.applicationId === activeAppId &&
+        String(data?.userId) !== String(currentUserId)
+      ) {
         setIsOtherUserTyping(true);
         setOtherUserTypingName(data?.name || '');
       }
     };
 
     const handleStopTyping = (data) => {
-      if (data?.applicationId === activeAppId && String(data?.userId) !== String(currentUserId)) {
+      if (
+        data?.applicationId === activeAppId &&
+        String(data?.userId) !== String(currentUserId)
+      ) {
         setIsOtherUserTyping(false);
       }
     };
@@ -219,7 +312,6 @@ export function InterviewChat() {
     };
   }, [socket, isConnected, activeAppId, currentUserId]);
 
-  // Clean up idle typing timeout and stop typing on unmount or activeAppId change
   useEffect(() => {
     return () => {
       if (idleStopTypingTimeoutRef.current) {
@@ -233,28 +325,38 @@ export function InterviewChat() {
     };
   }, [activeAppId, socket, isConnected]);
 
-  // Auto-scroll messages to bottom
+  // Auto-scroll messages container ONLY (never scroll the outer window header away)
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    const el = messagesContainerRef.current;
+    if (!el) return;
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (typeof el.scrollTo === 'function') {
+      el.scrollTo({
+        top: el.scrollHeight,
+        behavior: prefersReduced ? 'auto' : 'smooth',
+      });
+    } else {
+      el.scrollTop = el.scrollHeight;
+    }
   }, [liveMessages, isOtherUserTyping]);
 
-  // Handle typing emissions: throttled to once per 2s, stop_typing after 2.5s idle
   const handleInputChange = (e) => {
     const val = e.target.value;
     setInputMessage(val);
+    setSendError(null);
 
     if (!socket || !isConnected || !activeAppId) return;
 
     if (val.trim()) {
       const now = Date.now();
-      // Throttle typing to once per 2s
       if (now - lastTypingEmitRef.current >= 2000) {
         socket.emit('typing', { applicationId: activeAppId });
         lastTypingEmitRef.current = now;
         isCurrentlyTypingRef.current = true;
       }
 
-      // Stop typing after 2.5s idle
       if (idleStopTypingTimeoutRef.current) {
         clearTimeout(idleStopTypingTimeoutRef.current);
       }
@@ -277,7 +379,6 @@ export function InterviewChat() {
     }
   };
 
-  // Handle input blur: stop typing immediately
   const handleInputBlur = () => {
     if (idleStopTypingTimeoutRef.current) {
       clearTimeout(idleStopTypingTimeoutRef.current);
@@ -289,15 +390,14 @@ export function InterviewChat() {
     }
   };
 
-  // 6. Send message action: stop typing immediately on send
   const handleSendMessage = async (e) => {
     if (e) e.preventDefault();
     const trimmed = inputMessage.trim();
     if (!trimmed || !activeAppId) return;
 
     setInputMessage('');
+    setSendError(null);
 
-    // Stop typing immediately on send
     if (idleStopTypingTimeoutRef.current) {
       clearTimeout(idleStopTypingTimeoutRef.current);
     }
@@ -307,25 +407,32 @@ export function InterviewChat() {
       lastTypingEmitRef.current = 0;
     }
 
-    // Try sending via Socket first
     if (socket && isConnected) {
-      socket.emit('send_message', { applicationId: activeAppId, text: trimmed }, (response) => {
-        if (response?.success && response?.message) {
-          setIncomingMessages((prev) => {
-            if (prev.some((m) => m._id === response.message._id)) return prev;
-            return [...prev, response.message];
-          });
+      socket.emit(
+        'send_message',
+        { applicationId: activeAppId, text: trimmed },
+        (response) => {
+          if (response?.success && response?.message) {
+            setIncomingMessages((prev) => {
+              if (prev.some((m) => m._id === response.message._id)) return prev;
+              return [...prev, response.message];
+            });
+          } else if (response?.error) {
+            setSendError(response.error);
+          }
         }
-      });
+      );
     } else {
-      // Fallback via REST API
       try {
         const res = await messageService.sendMessage(activeAppId, trimmed);
         if (res.message) {
           setIncomingMessages((prev) => [...prev, res.message]);
         }
       } catch (err) {
-        console.error('Failed to send message:', err);
+        setSendError(
+          err.response?.data?.message || 'Could not send message. Please retry.'
+        );
+        setInputMessage(trimmed);
       }
     }
   };
@@ -337,31 +444,50 @@ export function InterviewChat() {
     }
   };
 
-  // Determine chat partner identity
+  const handleSelectConversation = (convId) => {
+    setSelectedAppId(convId);
+    navigate(`/chat/${convId}`);
+  };
+
+  const handleMobileBack = () => {
+    setSelectedAppId(null);
+    navigate('/chat');
+  };
+
   const opening = currentApplication?.openingId || {};
   const studentUser = currentApplication?.studentId || {};
 
   const partnerUserId =
     role === 'student'
-      ? (opening.recruiterId?._id || opening.recruiterId?.id || opening.recruiterId)?.toString()
+      ? (
+          opening.recruiterId?._id ||
+          opening.recruiterId?.id ||
+          opening.recruiterId
+        )?.toString()
       : (studentUser._id || studentUser.id || studentUser)?.toString();
 
-  const isPartnerOnline = Boolean(partnerUserId && onlineUsers.has(String(partnerUserId)));
+  const isPartnerOnline = Boolean(
+    partnerUserId && onlineUsers.has(String(partnerUserId))
+  );
 
   const partnerName =
     role === 'student'
       ? opening.companyName || opening.recruiterId?.name || 'Hiring Team'
       : studentUser.name || 'Student Candidate';
 
-  const partnerRoleTitle = opening.title || 'Engineering Role';
-  const matchScore = currentApplication?.matchScore ?? 95;
+  const partnerRoleTitle = opening.title || 'Engineering role';
+  const matchScore =
+    typeof currentApplication?.matchScore === 'number'
+      ? currentApplication.matchScore
+      : null;
 
   const filteredConversations = conversationsList.filter((conv) => {
     if (!debouncedSearchFilter.trim()) return true;
     const term = debouncedSearchFilter.toLowerCase();
     const candidateName = conv.studentId?.name || '';
     const jobTitle = conv.openingId?.title || '';
-    const company = conv.openingId?.companyName || conv.openingId?.recruiterId?.name || '';
+    const company =
+      conv.openingId?.companyName || conv.openingId?.recruiterId?.name || '';
     return (
       candidateName.toLowerCase().includes(term) ||
       jobTitle.toLowerCase().includes(term) ||
@@ -375,205 +501,213 @@ export function InterviewChat() {
     return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   };
 
+  const emptyChatActionTo =
+    role === 'student'
+      ? '/student/applications'
+      : role === 'recruiter'
+      ? '/recruiter/dashboard'
+      : '/admin/dashboard';
+  const emptyChatActionLabel =
+    role === 'student' ? 'View applications' : 'Go to dashboard';
+
   return (
-    <div className="flex flex-col h-[calc(100vh-130px)] max-w-[1440px] mx-auto w-full px-4 md:px-margin-desktop py-4">
-      {/* Mobile Drawer Toggle */}
-      <div className="lg:hidden flex items-center justify-between pb-3 mb-2 border-b border-border-hairline">
-        <button
-          type="button"
-          onClick={() => setSidebarOpen(!sidebarOpen)}
-          className="flex items-center gap-2 font-label-mono text-xs uppercase text-text-muted hover:text-primary transition-colors py-1 px-3 border border-border-hairline bg-surface-container"
-        >
-          <span className="material-symbols-outlined text-base">forum</span>
-          {sidebarOpen ? 'Close Chats' : 'View Chats'} ({conversationsList.length})
-        </button>
-
-        {partnerName && (
-          <span className="font-headline-md text-sm font-bold text-primary truncate max-w-[200px]">
-            {partnerName}
-          </span>
-        )}
-      </div>
-
-      <div className="flex flex-grow overflow-hidden gap-6 h-full relative">
-        {/* Left Sidebar: Conversations List matching stitch design */}
-        <aside
+    <div className="max-w-[1280px] mx-auto px-4 sm:px-8 py-6 w-full flex flex-col gap-4">
+      <div className="flex flex-col md:flex-row items-stretch gap-4 min-h-[calc(100vh-180px)] md:h-[calc(100vh-150px)]">
+        {/* Left Sidebar: Conversations List (shown on mobile when !mobileShowThread, always on md+) */}
+        <Card
+          as="aside"
+          padding="md"
+          aria-label="Conversations"
           className={`${
-            sidebarOpen ? 'absolute inset-0 z-30 bg-surface md:relative' : 'hidden'
-          } lg:flex w-full lg:w-80 flex-col border-r border-border-hairline pr-0 lg:pr-6 h-full flex-none`}
+            mobileShowThread ? 'hidden md:flex' : 'flex'
+          } w-full md:w-[310px] lg:w-[350px] shrink-0 flex-col gap-4 overflow-hidden`}
         >
-          <div className="mb-6 flex-none">
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="font-headline-md text-xl font-bold text-primary">Active Chats</h2>
-              <span className="font-label-mono text-xs px-2 py-0.5 bg-surface-container border border-border-hairline text-text-muted">
-                {conversationsList.length}
-              </span>
-            </div>
-
-            <div className="relative">
-              <input
-                type="text"
-                value={searchFilter}
-                onChange={(e) => setSearchFilter(e.target.value)}
-                placeholder="Search conversations..."
-                className="w-full border-0 border-b-2 border-border-hairline focus:border-primary px-0 py-2 bg-transparent font-label-mono text-xs text-primary placeholder:text-text-muted outline-none transition-colors rounded-none"
-              />
-              <span className="material-symbols-outlined absolute right-0 top-2 text-text-muted text-base pointer-events-none">
-                search
-              </span>
-            </div>
+          <div className="flex items-center justify-between gap-3">
+            <h1 className="font-display text-[24px] font-extrabold tracking-[-0.03em] text-[#121212]">
+              Messages
+            </h1>
+            <span className="font-mono text-xs text-[#595959]">
+              ( {conversationsList.length} )
+            </span>
           </div>
 
-          <div className="flex-grow overflow-y-auto space-y-2 pr-1">
-            {filteredConversations.length === 0 ? (
-              <div className="p-6 border border-dashed border-border-hairline text-center text-text-muted font-label-mono text-xs">
-                {conversationsList.length === 0
-                  ? 'No shortlisted interview chats available yet.'
-                  : 'No conversations match search.'}
+          <div className="relative flex items-center">
+            <label htmlFor="chat-search" className="sr-only">
+              Search conversations
+            </label>
+            <span className="absolute left-3.5 text-[#595959] pointer-events-none">
+              <SearchIcon />
+            </span>
+            <input
+              id="chat-search"
+              type="search"
+              value={searchFilter}
+              onChange={(e) => setSearchFilter(e.target.value)}
+              placeholder="Search conversations"
+              className="tm-input w-full pl-10"
+            />
+          </div>
+
+          <div className="flex-1 overflow-y-auto flex flex-col gap-1.5 min-h-0 pr-0.5">
+            {isConvsLoading ? (
+              <Skeleton variant="line" count={4} className="pt-2" />
+            ) : convsError ? (
+              <div className="p-4 rounded-[18px] border-[1.5px] border-[#ba1a1a] text-[#ba1a1a] flex flex-col gap-3">
+                <p className="text-[13px] font-medium">
+                  Couldn’t load conversations.
+                </p>
+                <Button variant="outline" onClick={refetchConvs}>
+                  Retry
+                </Button>
               </div>
+            ) : filteredConversations.length === 0 ? (
+              <p className="p-3 font-body text-[14px] text-[#595959]">
+                {conversationsList.length === 0
+                  ? 'No conversations yet.'
+                  : 'No conversations match your search.'}
+              </p>
             ) : (
               filteredConversations.map((conv) => {
                 const isSelected = conv._id === activeAppId;
                 const cOpening = conv.openingId || {};
                 const cStudent = conv.studentId || {};
-
                 const cName =
                   role === 'student'
-                    ? cOpening.companyName || cOpening.recruiterId?.name || 'Hiring Team'
+                    ? cOpening.companyName ||
+                      cOpening.recruiterId?.name ||
+                      'Hiring Team'
                     : cStudent.name || 'Candidate';
-
-                const cRole = cOpening.title || 'Engineering Role';
+                const cRole = cOpening.title || 'Engineering role';
 
                 return (
-                  <div
+                  <button
                     key={conv._id}
-                    onClick={() => {
-                      setSelectedAppId(conv._id);
-                      navigate(`/chat/${conv._id}`);
-                      setSidebarOpen(false);
-                    }}
-                    className={`p-4 border cursor-pointer flex flex-col gap-1 relative transition-all ${
+                    type="button"
+                    aria-current={isSelected ? 'true' : undefined}
+                    onClick={() => handleSelectConversation(conv._id)}
+                    className={`w-full text-left px-3.5 py-3 min-h-[44px] flex flex-col gap-1 transition-colors cursor-pointer rounded-[14px] ${
                       isSelected
-                        ? 'bg-surface-container-low border-border-hairline'
-                        : 'border-transparent hover:border-border-hairline hover:bg-surface-container-low/50'
+                        ? 'bg-[#f3f3f3] border-l-[3px] border-l-[#121212] pl-3'
+                        : 'hover:bg-[#f9f9f9] border-l-[3px] border-l-transparent'
                     }`}
                   >
-                    {isSelected && (
-                      <div className="absolute w-1.5 h-full bg-primary left-0 top-0"></div>
-                    )}
-
-                    <div className="flex justify-between items-baseline">
-                      <span
-                        className={`font-headline-md text-sm font-semibold truncate ${
-                          isSelected ? 'text-primary' : 'text-text-muted'
-                        }`}
-                      >
+                    <div className="flex items-center justify-between gap-2 w-full">
+                      <span className="font-display font-bold text-[15px] text-[#121212] truncate">
                         {cName}
                       </span>
-                      <span className="font-label-mono text-[10px] text-text-muted uppercase">
-                        {conv.status}
-                      </span>
+                      <StatusBadge status={conv.status} className="text-[11px] px-2 py-0.5" />
                     </div>
-
-                    <span className="font-label-mono text-xs text-text-muted truncate">
+                    <span className="font-body text-[13px] text-[#595959] truncate">
                       {cRole}
                     </span>
-                    <p className="font-body-md text-xs text-text-muted truncate mt-0.5">
-                      Match score: {conv.matchScore}%
-                    </p>
-                  </div>
+                    {typeof conv.matchScore === 'number' && (
+                      <span className="font-mono text-[11px] text-[#595959]">
+                        {conv.matchScore}% match
+                      </span>
+                    )}
+                  </button>
                 );
               })
             )}
           </div>
-        </aside>
+        </Card>
 
-        {/* Right Main Chat Thread Area matching stitch design */}
-        <section className="flex-grow flex flex-col h-full bg-surface border border-border-hairline overflow-hidden relative">
+        {/* Right Main Thread Area (shown on mobile when mobileShowThread, always on md+) */}
+        <section
+          aria-label="Message thread"
+          className={`${
+            mobileShowThread ? 'flex' : 'hidden md:flex'
+          } flex-1 min-w-0 flex-col gap-3 min-h-0`}
+        >
           {activeAppId ? (
             <>
-              {/* Chat Header */}
-              <div className="flex items-center justify-between p-4 md:p-6 border-b border-border-hairline bg-surface-container-lowest flex-none">
-                <div className="flex items-center gap-4">
-                  <div className="relative">
-                    <div className="w-12 h-12 md:w-14 md:h-14 rounded-full overflow-hidden border border-border-hairline bg-surface-container flex items-center justify-center font-display-xl font-bold text-lg text-primary uppercase">
-                      {partnerName[0]}
-                    </div>
-                    <div
-                      className={`absolute bottom-0 right-0 w-3.5 h-3.5 rounded-full border-2 border-surface-container-lowest ${
-                        isPartnerOnline ? 'bg-green-500' : 'bg-gray-400'
-                      }`}
-                      title={isPartnerOnline ? 'Online' : 'Offline'}
-                    ></div>
-                  </div>
+              {/* Header Card matching design-reference/Chat.html */}
+              <Card
+                padding="sm"
+                className="flex items-center justify-between gap-3 flex-none"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  {/* Mobile Back Button */}
+                  <button
+                    type="button"
+                    onClick={handleMobileBack}
+                    aria-label="Back to conversations"
+                    className="md:hidden inline-flex items-center justify-center min-w-[44px] min-h-[44px] -ml-2 rounded-full text-[#121212] hover:bg-[#f3f3f3] cursor-pointer shrink-0"
+                  >
+                    <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M12.5 15l-5-5 5-5" />
+                    </svg>
+                  </button>
 
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <h2 className="font-headline-md text-lg md:text-xl font-bold text-primary tracking-tight">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="font-display font-extrabold text-[18px] sm:text-[20px] tracking-[-0.02em] text-[#121212] truncate">
                         {partnerName}
                       </h2>
-                      <span
-                        className={`font-label-mono text-[10px] px-2 py-0.5 rounded font-semibold uppercase ${
-                          isPartnerOnline
-                            ? 'bg-green-500/10 text-green-600 border border-green-500/20'
-                            : 'bg-surface-container-low text-text-muted border border-border-hairline'
-                        }`}
-                      >
-                        {isPartnerOnline ? 'ONLINE' : 'OFFLINE'}
-                      </span>
+                      <PresenceBadge online={isPartnerOnline} />
                     </div>
-
-                    <div className="flex items-center gap-2 mt-1">
-                      <span className="font-label-mono text-xs text-text-muted uppercase tracking-wider">
-                        {partnerRoleTitle}
-                      </span>
-                      <span className="text-border-hairline">•</span>
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[13px] text-[#595959]">
+                      <span className="truncate">{partnerRoleTitle}</span>
+                      {matchScore !== null && (
+                        <span className="font-mono text-xs">
+                          · {matchScore}% match
+                        </span>
+                      )}
                       {role === 'recruiter' && studentUser._id ? (
                         <Link
                           to={`/recruiter/candidates/${studentUser._id}?openingId=${opening._id}`}
-                          className="font-label-mono text-xs text-primary hover:text-match-indicator underline transition-colors"
+                          className="inline-flex items-center min-h-[44px] px-1 font-mono text-xs text-[#0041c9] hover:text-[#121212] underline"
                         >
-                          View Candidate
+                          View candidate
                         </Link>
                       ) : opening._id ? (
                         <Link
                           to={`/student/openings/${opening._id}`}
-                          className="font-label-mono text-xs text-primary hover:text-match-indicator underline transition-colors"
+                          className="inline-flex items-center min-h-[44px] px-1 font-mono text-xs text-[#0041c9] hover:text-[#121212] underline"
                         >
-                          View Opening
+                          View opening
                         </Link>
                       ) : null}
                     </div>
                   </div>
                 </div>
 
-                {/* Match indicator pill */}
-                <div className="hidden sm:flex flex-col items-end">
-                  <span className="font-label-mono text-[10px] text-text-muted uppercase tracking-wider">
-                    Match Confidence
-                  </span>
-                  <span className="font-display-xl text-lg font-bold text-match-indicator">
-                    {matchScore}%
-                  </span>
-                </div>
-              </div>
+                {matchScore !== null && (
+                  <div className="hidden sm:block shrink-0">
+                    <MatchTile
+                      score={matchScore}
+                      breakdown={currentApplication?.matchBreakdown || null}
+                      size={44}
+                    />
+                  </div>
+                )}
+              </Card>
 
-              {/* Chat Message Scrollable Container */}
-              <div className="flex-grow p-4 md:p-6 overflow-y-auto space-y-4">
+              {/* Messages List */}
+              <div
+                ref={messagesContainerRef}
+                className="flex-1 overflow-y-auto px-1 sm:px-2 py-2 flex flex-col gap-3 min-h-[260px]"
+              >
                 {isMessagesLoading ? (
-                  <div className="h-full flex items-center justify-center font-label-mono text-xs text-text-muted">
-                    Loading interview thread...
-                  </div>
+                  <Card padding="lg">
+                    <Skeleton variant="line" count={4} />
+                  </Card>
+                ) : messagesError ? (
+                  <EmptyState
+                    title="Couldn’t load messages"
+                    description={
+                      messagesError.response?.data?.message ||
+                      'Check your connection and retry.'
+                    }
+                    actionLabel="Retry"
+                    onAction={() => refetchMessages()}
+                  />
                 ) : liveMessages.length === 0 ? (
-                  <div className="h-full flex flex-col items-center justify-center text-center p-8 text-text-muted">
-                    <span className="material-symbols-outlined text-4xl mb-2 text-text-muted">
-                      chat_bubble_outline
-                    </span>
-                    <p className="font-body-md text-sm">No messages exchanged yet.</p>
-                    <p className="font-label-mono text-xs mt-1 text-text-muted">
-                      Send a message below to start the conversation.
-                    </p>
-                  </div>
+                  <EmptyState
+                    title="No messages yet"
+                    description="Send a message below to start the conversation."
+                    showTile={false}
+                  />
                 ) : (
                   liveMessages.map((msg) => {
                     const isOwn =
@@ -581,37 +715,24 @@ export function InterviewChat() {
                       msg.senderId?.id === currentUserId ||
                       msg.senderId === currentUserId;
 
-                    if (isOwn) {
-                      return (
-                        <div
-                          key={msg._id || msg.timestamp}
-                          className="flex flex-col items-end gap-1 max-w-[80%] md:max-w-[70%] ml-auto"
-                        >
-                          <span className="font-label-mono text-[10px] text-text-muted mr-1">
-                            You
-                          </span>
-                          <div className="bg-primary text-on-primary p-4 rounded-tl-xl rounded-tr-xl rounded-bl-xl font-body-md text-sm leading-relaxed shadow-sm">
-                            {msg.text}
-                          </div>
-                          <span className="font-label-mono text-[11px] text-text-muted mr-1">
-                            {formatMessageTime(msg.timestamp)}
-                          </span>
-                        </div>
-                      );
-                    }
-
                     return (
                       <div
                         key={msg._id || msg.timestamp}
-                        className="flex flex-col items-start gap-1 max-w-[80%] md:max-w-[70%]"
+                        className={`flex flex-col gap-1 max-w-[85%] sm:max-w-[70%] ${
+                          isOwn ? 'self-end items-end' : 'self-start items-start'
+                        }`}
                       >
-                        <span className="font-label-mono text-[10px] text-text-muted ml-1">
-                          {msg.senderId?.name || partnerName}
-                        </span>
-                        <div className="bg-surface-container-low text-primary p-4 border border-border-hairline rounded-tr-xl rounded-br-xl rounded-tl-xl font-body-md text-sm leading-relaxed shadow-sm">
+                        <p
+                          className={`px-4 py-3 rounded-[22px] font-body text-[15px] leading-snug break-words ${
+                            isOwn
+                              ? 'bg-[#121212] text-white'
+                              : 'bg-white border border-[#e5e5e5] text-[#121212]'
+                          }`}
+                        >
                           {msg.text}
-                        </div>
-                        <span className="font-label-mono text-[11px] text-text-muted ml-1">
+                        </p>
+                        <span className="font-mono text-[11px] text-[#595959] px-1">
+                          {isOwn ? 'You' : msg.senderId?.name || partnerName} ·{' '}
                           {formatMessageTime(msg.timestamp)}
                         </span>
                       </div>
@@ -619,74 +740,87 @@ export function InterviewChat() {
                   })
                 )}
 
-                <div ref={messagesEndRef} />
               </div>
 
-              {/* Typing Indicator floating above message bar matching stitch design */}
+              {/* Typing Indicator */}
               {isOtherUserTyping && (
-                <div className="absolute bottom-[84px] left-6 z-20 bg-surface-container-lowest px-3 py-1.5 border border-border-hairline rounded-full flex items-center gap-2 shadow-[0_10px_30px_rgba(0,0,0,0.06)] animate-fade-in">
-                  <span className="font-label-mono text-xs text-text-muted lowercase">
-                    {otherUserTypingName || partnerName} is typing
+                <div
+                  role="status"
+                  aria-live="polite"
+                  className="self-start inline-flex items-center gap-2 px-3.5 py-1.5 rounded-[40px] bg-white border border-[#dcdcdc] font-mono text-xs text-[#595959]"
+                >
+                  <span>{otherUserTypingName || partnerName} is typing</span>
+                  <span className="inline-flex gap-1" aria-hidden="true">
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#595959] animate-pulse" />
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#595959] animate-pulse" />
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#595959] animate-pulse" />
                   </span>
-                  <div className="flex gap-1 items-center">
-                    <div
-                      className="w-1.5 h-1.5 bg-text-muted rounded-full animate-bounce"
-                      style={{ animationDelay: '0s' }}
-                    ></div>
-                    <div
-                      className="w-1.5 h-1.5 bg-text-muted rounded-full animate-bounce"
-                      style={{ animationDelay: '0.2s' }}
-                    ></div>
-                    <div
-                      className="w-1.5 h-1.5 bg-text-muted rounded-full animate-bounce"
-                      style={{ animationDelay: '0.4s' }}
-                    ></div>
-                  </div>
                 </div>
               )}
 
-              {/* Message Input Area matching stitch design */}
+              {/* Send Error */}
+              {sendError && (
+                <div
+                  role="alert"
+                  className="px-4 py-2.5 rounded-[14px] border-[1.5px] border-[#ba1a1a] text-[#ba1a1a] text-[13px]"
+                >
+                  {sendError}
+                </div>
+              )}
+
+              {/* Composer */}
               <form
                 onSubmit={handleSendMessage}
-                className="p-4 md:p-6 border-t border-border-hairline bg-surface-container-lowest flex-none relative z-10"
+                className="flex items-center gap-2.5 flex-none pt-1"
               >
-                <div className="flex items-center gap-3">
-                  <div className="flex-grow relative">
-                    <input
-                      type="text"
-                      value={inputMessage}
-                      onChange={handleInputChange}
-                      onBlur={handleInputBlur}
-                      onKeyDown={handleKeyDown}
-                      placeholder="Type an interview message (Press Enter to send)..."
-                      className="w-full border-0 border-b-2 border-border-hairline focus:border-primary bg-transparent py-3 px-0 font-body-md text-sm text-primary placeholder:font-label-mono placeholder:text-text-muted outline-none transition-colors rounded-none"
-                    />
-                  </div>
-
-                  <button
-                    type="submit"
-                    disabled={!inputMessage.trim()}
-                    className="flex-none bg-primary text-on-primary px-6 md:px-8 py-3 font-label-mono text-xs hover:bg-match-indicator disabled:opacity-40 transition-colors duration-200 flex items-center gap-2 rounded font-bold cursor-pointer"
-                  >
-                    <span>SEND</span>
-                    <span className="material-symbols-outlined text-[18px]">send</span>
-                  </button>
-                </div>
+                <label htmlFor="chat-message-input" className="sr-only">
+                  Message
+                </label>
+                <input
+                  id="chat-message-input"
+                  type="text"
+                  value={inputMessage}
+                  onChange={handleInputChange}
+                  onBlur={handleInputBlur}
+                  onKeyDown={handleKeyDown}
+                  placeholder="Write a message"
+                  className="tm-input flex-1 min-w-0"
+                />
+                <Button
+                  type="submit"
+                  disabled={!inputMessage.trim()}
+                  className="shrink-0"
+                >
+                  Send
+                </Button>
               </form>
             </>
+          ) : isConvsLoading ? (
+            <Card padding="lg" className="flex-1">
+              <Skeleton variant="line" count={5} />
+            </Card>
+          ) : convsError ? (
+            <EmptyState
+              title="Couldn’t load messages"
+              description={
+                convsError.response?.data?.message ||
+                'Check your connection and retry.'
+              }
+              actionLabel="Retry"
+              onAction={refetchConvs}
+            />
           ) : (
-            <div className="flex-grow flex flex-col items-center justify-center p-8 text-center text-text-muted font-body-md">
-              <span className="material-symbols-outlined text-5xl mb-3 text-text-muted">
-                forum
-              </span>
-              <h3 className="font-headline-md text-lg font-bold text-primary mb-1">
-                Select an Interview Conversation
-              </h3>
-              <p className="text-xs text-text-muted max-w-sm">
-                Choose a candidate or application from the sidebar to open the direct interview
-                messaging channel.
-              </p>
-            </div>
+            <EmptyState
+              title="No messages yet"
+              description={
+                role === 'student'
+                  ? 'Chat opens when a recruiter shortlists you.'
+                  : 'Shortlist a candidate to start a conversation.'
+              }
+              actionLabel={emptyChatActionLabel}
+              actionTo={emptyChatActionTo}
+              className="flex-1 justify-center"
+            />
           )}
         </section>
       </div>

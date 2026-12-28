@@ -1,11 +1,23 @@
 import { useState } from 'react';
-import { useParams, useSearchParams, useLocation, Link, useNavigate } from 'react-router-dom';
+import {
+  useParams,
+  useSearchParams,
+  useLocation,
+  Link,
+  useNavigate,
+} from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import studentService from '../../services/studentService';
 import openingService from '../../services/openingService';
 import applicationService from '../../services/applicationService';
 import { ConfirmDialog } from '../../components/common/ConfirmDialog';
 import { MatchBreakdown } from '../../components/common/MatchBreakdown';
+import { MatchTile } from '../../components/common/MatchTile';
+import { StatusBadge } from '../../components/common/StatusBadge';
+import { Button } from '../../components/common/Button';
+import { Card } from '../../components/common/Card';
+import { EmptyState } from '../../components/common/EmptyState';
+import { Skeleton } from '../../components/common/Skeleton';
 
 const AVAILABILITY_LABELS = {
   immediate: 'Immediate (Ready to start)',
@@ -16,7 +28,33 @@ const AVAILABILITY_LABELS = {
   flexible: 'Flexible / Open to discussion',
 };
 
-const formatAvailability = (val) => AVAILABILITY_LABELS[val] || val || 'Actively Looking';
+const formatAvailability = (val) =>
+  AVAILABILITY_LABELS[val] || val || 'Actively looking';
+
+const CheckIcon = () => (
+  <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" className="shrink-0">
+    <path
+      d="M2.5 7.3l3 3 6-6.3"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </svg>
+);
+
+const CloseIcon = () => (
+  <svg width="13" height="13" viewBox="0 0 14 14" aria-hidden="true" className="shrink-0">
+    <path
+      d="M3 3l8 8M11 3l-8 8"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+    />
+  </svg>
+);
 
 export function CandidateProfile() {
   const { id } = useParams();
@@ -29,32 +67,29 @@ export function CandidateProfile() {
   const [feedback, setFeedback] = useState(null);
   const [isRejectConfirmOpen, setIsRejectConfirmOpen] = useState(false);
 
-  // 1. Fetch Student Profile
   const {
     data: studentData,
     isLoading: isStudentLoading,
     error: studentError,
+    refetch: refetchStudent,
   } = useQuery({
     queryKey: ['student', id],
     queryFn: () => studentService.getStudentById(id),
     enabled: !!id,
   });
 
-  // 2. Fetch Opening Details (if openingId provided)
   const { data: openingData } = useQuery({
     queryKey: ['opening', openingId],
     queryFn: () => openingService.getOpeningById(openingId),
     enabled: !!openingId,
   });
 
-  // 3. Fetch Ranked Candidates for this Opening (contains live server matchBreakdown & matchScore)
   const { data: candidatesData } = useQuery({
     queryKey: ['openingRankedCandidates', openingId],
     queryFn: () => openingService.getOpeningRankedCandidates(openingId),
     enabled: !!openingId,
   });
 
-  // 4. Fetch Applications for this Opening as secondary lookup
   const { data: applicationsData } = useQuery({
     queryKey: ['openingApplications', openingId],
     queryFn: () => applicationService.getApplicationsByOpening(openingId),
@@ -65,7 +100,6 @@ export function CandidateProfile() {
   const user = student?.userId || {};
   const opening = openingData?.opening;
 
-  // Find candidate's application across ranked candidates or application list
   const candidates = candidatesData?.candidates || [];
   const applications = applicationsData?.applications || [];
 
@@ -95,14 +129,13 @@ export function CandidateProfile() {
       );
     });
 
-  // 5. Fetch single application detail if application ID exists (ensures live matchBreakdown from GET /api/applications/:id)
   const { data: appDetailData } = useQuery({
     queryKey: ['application', currentApplication?._id],
     queryFn: () => applicationService.getApplicationById(currentApplication._id),
     enabled: Boolean(currentApplication?._id),
   });
 
-  // Server matchBreakdown & matchScore (no client-side recomputation)
+  // Server matchBreakdown & matchScore only
   const matchBreakdown =
     location.state?.matchBreakdown ||
     currentCandidate?.matchBreakdown ||
@@ -121,7 +154,6 @@ export function CandidateProfile() {
       ? currentApplication.matchScore
       : null;
 
-  // Mutations for candidate application status updates
   const shortlistMutation = useMutation({
     mutationFn: (appId) => applicationService.shortlistApplication(appId),
     onSuccess: (res) => {
@@ -136,7 +168,10 @@ export function CandidateProfile() {
     onError: (err) => {
       setFeedback({
         type: 'error',
-        message: err.response?.data?.message || err.message || 'Failed to shortlist candidate',
+        message:
+          err.response?.data?.message ||
+          err.message ||
+          'Failed to shortlist candidate',
       });
     },
   });
@@ -155,75 +190,95 @@ export function CandidateProfile() {
     onError: (err) => {
       setFeedback({
         type: 'error',
-        message: err.response?.data?.message || err.message || 'Failed to reject candidate',
+        message:
+          err.response?.data?.message ||
+          err.message ||
+          'Failed to reject candidate',
       });
     },
   });
 
   const appStatus = currentApplication?.status;
-  const isHighMatch = (matchScore ?? 0) >= 70;
-
-  const githubStats = student?.githubStats || { contributions: 0, topLanguages: [], repoCount: 0 };
+  const githubStats = student?.githubStats || {
+    contributions: 0,
+    topLanguages: [],
+    repoCount: 0,
+  };
   const topLanguagesStr =
     Array.isArray(githubStats.topLanguages) && githubStats.topLanguages.length > 0
       ? githubStats.topLanguages.join(', ')
       : 'None recorded';
 
-  // Company Name with graceful fallback to recruiter name
-  const companyDisplayName = opening?.companyName || opening?.recruiterId?.name || 'Company';
+  const companyDisplayName =
+    opening?.companyName || opening?.recruiterId?.name || 'Company';
 
   if (isStudentLoading) {
     return (
-      <div className="py-20 text-center font-label-mono text-xs text-text-muted animate-pulse">
-        Loading candidate profile...
+      <div className="max-w-[1120px] mx-auto px-4 sm:px-8 py-8">
+        <Skeleton variant="card" count={2} />
       </div>
     );
   }
 
   if (studentError || !student) {
     return (
-      <div className="py-12 max-w-2xl mx-auto">
-        <div className="p-6 bg-error-container text-on-error-container border-l-4 border-error mb-6">
-          <p className="font-bold font-label-sm text-sm">Candidate Not Found</p>
-          <p className="font-body-md text-xs mt-1">
-            {studentError?.response?.data?.message ||
-              'The requested candidate profile does not exist or has been removed.'}
-          </p>
-        </div>
-        <Link
-          to={openingId ? `/recruiter/openings/${openingId}/candidates` : '/recruiter/dashboard'}
-          className="font-label-mono text-xs uppercase tracking-wider text-primary underline"
-        >
-          ← Return to Candidates
-        </Link>
+      <div className="max-w-xl mx-auto px-4 sm:px-8 py-12 flex flex-col gap-4">
+        <EmptyState
+          title="Candidate not found"
+          description={
+            studentError?.response?.data?.message ||
+            'The requested candidate profile does not exist or has been removed.'
+          }
+          actionLabel={studentError ? 'Retry' : 'Back to candidates'}
+          actionTo={
+            studentError
+              ? null
+              : openingId
+              ? `/recruiter/openings/${openingId}/candidates`
+              : '/recruiter/dashboard'
+          }
+          onAction={studentError ? () => refetchStudent() : null}
+        />
+        {studentError && (
+          <Link
+            to={
+              openingId
+                ? `/recruiter/openings/${openingId}/candidates`
+                : '/recruiter/dashboard'
+            }
+            className="inline-flex items-center min-h-[44px] font-mono text-xs text-[#595959] hover:text-[#0055ff] self-start"
+          >
+            ← Back to candidates
+          </Link>
+        )}
       </div>
     );
   }
 
   return (
-    <div className="py-6 max-w-[1200px] mx-auto flex flex-col gap-10">
-      {/* Top Navigation / Breadcrumbs */}
+    <div className="max-w-[1120px] mx-auto px-4 sm:px-8 py-6 sm:py-8 flex flex-col gap-6">
+      {/* Breadcrumb */}
       <nav aria-label="Breadcrumb">
-        <ol className="flex items-center gap-2 text-xs font-label-mono text-text-muted m-0 p-0 list-none">
+        <ol className="flex flex-wrap items-center gap-2 font-mono text-xs text-[#595959] m-0 p-0 list-none">
           <li>
             <Link
-              to={openingId ? `/recruiter/openings/${openingId}/candidates` : '/recruiter/dashboard'}
-              className="hover:text-primary transition-colors flex items-center gap-1"
+              to={
+                openingId
+                  ? `/recruiter/openings/${openingId}/candidates`
+                  : '/recruiter/dashboard'
+              }
+              className="inline-flex items-center gap-1 min-h-[44px] hover:text-[#0055ff] transition-colors"
             >
-              <span className="material-symbols-outlined text-sm">arrow_back</span>
-              Back to Candidates
+              <span aria-hidden="true">←</span>
+              <span>Candidates</span>
             </Link>
           </li>
           {opening && (
             <>
-              <li>/</li>
-              <li className="text-primary font-bold">{opening.title}</li>
-              {companyDisplayName && (
-                <>
-                  <li>•</li>
-                  <li className="text-text-muted">{companyDisplayName}</li>
-                </>
-              )}
+              <li aria-hidden="true">/</li>
+              <li className="text-[#121212] font-medium">{opening.title}</li>
+              <li aria-hidden="true">·</li>
+              <li>{companyDisplayName}</li>
             </>
           )}
         </ol>
@@ -232,53 +287,64 @@ export function CandidateProfile() {
       {/* Feedback Banner */}
       {feedback && (
         <div
-          className={`p-4 flex items-center justify-between border-l-4 ${
+          role={feedback.type === 'error' ? 'alert' : 'status'}
+          className={`flex items-center justify-between gap-4 px-5 py-3.5 rounded-[24px] border-[1.5px] ${
             feedback.type === 'success'
-              ? 'bg-surface-container text-primary border-primary'
-              : 'bg-error-container text-on-error-container border-error'
+              ? 'bg-white border-[#121212] text-[#121212]'
+              : 'bg-white border-[#ba1a1a] text-[#ba1a1a]'
           }`}
         >
-          <div className="flex items-center gap-2 text-xs font-label-mono">
-            <span className="material-symbols-outlined text-base">
-              {feedback.type === 'success' ? 'check_circle' : 'error'}
-            </span>
+          <span className="inline-flex items-center gap-2 text-[14px] font-medium">
+            {feedback.type === 'success' && <CheckIcon />}
             <span>{feedback.message}</span>
-          </div>
+          </span>
           <button
+            type="button"
             onClick={() => setFeedback(null)}
-            className="text-text-muted hover:text-primary font-bold text-sm cursor-pointer"
+            aria-label="Dismiss message"
+            className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] -my-2 -mr-2 rounded-full hover:bg-[#f3f3f3] cursor-pointer"
           >
-            ×
+            <CloseIcon />
           </button>
         </div>
       )}
 
-      {/* Header Section matching stitch_talent_match_candidate_profile */}
-      <header className="flex flex-col md:flex-row justify-between items-start md:items-end gap-8 border-b border-border-hairline pb-8">
-        <div className="flex flex-col gap-4 max-w-3xl">
-          <div className="inline-flex items-center gap-2 px-3 py-1 bg-surface-container-high rounded-full w-max">
-            <div className="w-2 h-2 rounded-full bg-green-500"></div>
-            <span className="font-label-mono text-xs text-text-muted uppercase tracking-wider">
+      {/* Dark Hero Header Card */}
+      <Card
+        tone="dark"
+        padding="lg"
+        className="flex flex-col md:flex-row justify-between items-start md:items-center gap-8"
+      >
+        <div className="flex flex-col gap-3 min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <span className="px-3 py-1 rounded-[40px] bg-white text-[#121212] font-mono text-xs font-medium">
               {formatAvailability(student.availability)}
             </span>
+            {appStatus && <StatusBadge status={appStatus} tone="dark" />}
           </div>
 
-          <h1 className="font-display-xl text-3xl md:text-5xl lg:text-6xl text-primary font-bold leading-none tracking-tight">
+          <h1 className="font-display text-[36px] sm:text-[52px] font-extrabold tracking-[-0.045em] leading-[0.98] text-white">
             {user.name || 'Candidate'}
           </h1>
 
-          {student.interests && student.interests.length > 0 && (
-            <p className="font-headline-md text-base md:text-lg text-text-muted">
-              {student.interests.join(' • ')}
-            </p>
-          )}
+          <p className="font-body text-[15px] text-[#aaaaaa]">
+            {student.interests && student.interests.length > 0
+              ? student.interests.join(' · ')
+              : 'Software engineering'}
+          </p>
 
-          <div className="flex flex-wrap items-center gap-6 font-label-mono text-xs mt-2">
-            <span className="flex items-center gap-1.5 text-text-muted">
-              <span className="material-symbols-outlined text-base">mail</span>
-              {user.email || 'No email provided'}
-            </span>
-
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-1 font-mono text-xs text-[#d4d4d8]">
+            <span>{user.email || 'No email provided'}</span>
+            {student.githubUsername && (
+              <a
+                href={`https://github.com/${student.githubUsername}`}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center min-h-[44px] text-[#5b97ff] hover:text-white transition-colors"
+              >
+                @{student.githubUsername} ↗
+              </a>
+            )}
             {student.linkedinUrl && (
               <a
                 href={
@@ -288,12 +354,11 @@ export function CandidateProfile() {
                 }
                 target="_blank"
                 rel="noreferrer"
-                className="flex items-center gap-1 text-text-muted hover:text-match-indicator transition-colors"
+                className="inline-flex items-center min-h-[44px] text-[#5b97ff] hover:text-white transition-colors"
               >
-                <span className="material-symbols-outlined text-sm">link</span> LinkedIn
+                LinkedIn ↗
               </a>
             )}
-
             {student.portfolioUrl && (
               <a
                 href={
@@ -303,331 +368,174 @@ export function CandidateProfile() {
                 }
                 target="_blank"
                 rel="noreferrer"
-                className="flex items-center gap-1 text-text-muted hover:text-match-indicator transition-colors"
+                className="inline-flex items-center min-h-[44px] text-[#5b97ff] hover:text-white transition-colors"
               >
-                <span className="material-symbols-outlined text-sm">link</span> Portfolio
-              </a>
-            )}
-
-            {student.githubUsername && (
-              <a
-                href={`https://github.com/${student.githubUsername}`}
-                target="_blank"
-                rel="noreferrer"
-                className="flex items-center gap-1 text-text-muted hover:text-match-indicator transition-colors"
-              >
-                <span className="material-symbols-outlined text-sm">terminal</span> @
-                {student.githubUsername}
+                Portfolio ↗
               </a>
             )}
           </div>
-        </div>
-
-        {/* Match Score & Recruiter Actions Column */}
-        <div className="flex flex-col items-start md:items-end gap-6 shrink-0 w-full md:w-auto">
-          {matchScore !== null && (
-            <div className="text-left md:text-right">
-              <div
-                className={`font-display-xl text-5xl md:text-6xl font-extrabold leading-none mb-1 tracking-tighter ${
-                  isHighMatch ? 'text-match-indicator' : 'text-primary'
-                }`}
-              >
-                {matchScore}%
-              </div>
-              <span className="font-label-mono text-xs text-text-muted uppercase tracking-widest">
-                Overall Match Score
-              </span>
-            </div>
-          )}
 
           {currentApplication && (
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full sm:w-auto">
-              {appStatus === 'shortlisted' ? (
-                <div className="flex items-center gap-3">
-                  <span className="px-4 py-3 bg-secondary/10 border border-secondary text-secondary font-label-mono text-xs uppercase tracking-wider font-bold">
-                    ✓ Shortlisted
-                  </span>
-                  <button
-                    onClick={() => navigate(`/chat/${currentApplication._id}`)}
-                    className="px-6 py-3 bg-primary text-on-primary font-label-mono text-xs uppercase tracking-widest font-bold hover:bg-match-indicator transition-colors flex items-center justify-center gap-2 cursor-pointer"
-                  >
-                    <span className="material-symbols-outlined text-base">chat</span>
-                    Interview Chat
-                  </button>
-                </div>
-              ) : appStatus === 'accepted' ? (
-                <div className="flex items-center gap-3">
-                  <span className="px-4 py-3 bg-match-indicator/10 border border-match-indicator text-match-indicator font-label-mono text-xs uppercase tracking-wider font-bold">
-                    ✓ Accepted
-                  </span>
-                  <button
-                    onClick={() => navigate(`/chat/${currentApplication._id}`)}
-                    className="px-6 py-3 bg-primary text-on-primary font-label-mono text-xs uppercase tracking-widest font-bold hover:bg-match-indicator transition-colors flex items-center justify-center gap-2 cursor-pointer"
-                  >
-                    <span className="material-symbols-outlined text-base">chat</span>
-                    Interview Chat
-                  </button>
-                </div>
-              ) : appStatus === 'rejected' ? (
-                <span className="px-4 py-3 bg-surface-container border border-border-hairline text-text-muted font-label-mono text-xs uppercase tracking-wider">
-                  Rejected
-                </span>
+            <div className="flex flex-wrap items-center gap-3 pt-2">
+              {appStatus === 'shortlisted' || appStatus === 'accepted' ? (
+                <Button
+                  tone="dark"
+                  variant="primary"
+                  size="lg"
+                  onClick={() => navigate(`/chat/${currentApplication._id}`)}
+                >
+                  Open chat
+                </Button>
               ) : (
-                <div className="flex items-center gap-3">
-                  <button
-                    onClick={() => shortlistMutation.mutate(currentApplication._id)}
-                    disabled={shortlistMutation.isPending}
-                    className="px-6 py-3 bg-primary text-on-primary font-label-mono text-xs uppercase tracking-widest font-bold hover:bg-match-indicator disabled:opacity-50 transition-colors cursor-pointer"
-                  >
-                    {shortlistMutation.isPending ? 'Shortlisting...' : 'Shortlist Candidate'}
-                  </button>
-                  <button
-                    onClick={() => setIsRejectConfirmOpen(true)}
-                    disabled={rejectMutation.isPending}
-                    className="px-4 py-3 border border-border-hairline text-text-muted hover:text-error hover:border-error font-label-mono text-xs uppercase tracking-wider transition-colors cursor-pointer"
-                  >
-                    Reject
-                  </button>
-                </div>
+                <Button
+                  tone="dark"
+                  variant="primary"
+                  size="lg"
+                  disabled={shortlistMutation.isPending}
+                  onClick={() =>
+                    shortlistMutation.mutate(currentApplication._id)
+                  }
+                >
+                  {shortlistMutation.isPending
+                    ? 'Shortlisting...'
+                    : 'Shortlist'}
+                </Button>
+              )}
+
+              {appStatus !== 'rejected' && (
+                <Button
+                  tone="dark"
+                  variant="outline"
+                  size="lg"
+                  disabled={rejectMutation.isPending}
+                  onClick={() => setIsRejectConfirmOpen(true)}
+                >
+                  Reject
+                </Button>
               )}
             </div>
           )}
         </div>
-      </header>
 
-      {/* Bento Grid: Bio / Availability & Tech Stack / GitHub */}
-      <div className="grid grid-cols-1 md:grid-cols-12 gap-8">
-        {/* About & Availability (Col 1-4) */}
-        <div className="md:col-span-4 flex flex-col gap-8">
-          <section className="bg-surface-container-lowest border border-border-hairline p-8 rounded-lg flex flex-col justify-between h-full">
-            <div>
-              <h2 className="font-headline-md text-lg font-bold border-b border-border-hairline pb-4 mb-6 text-primary">
-                About
-              </h2>
-
-              {/* Interests as Chips */}
-              <div className="mb-6">
-                <h3 className="font-label-mono text-xs text-text-muted mb-3 uppercase tracking-widest">
-                  Interests
-                </h3>
-                <div className="flex flex-wrap gap-2">
-                  {Array.isArray(student.interests) && student.interests.length > 0 ? (
-                    student.interests.map((interest) => (
-                      <span
-                        key={interest}
-                        className="px-3 py-1 bg-surface-container border border-border-hairline font-label-mono text-xs text-primary"
-                      >
-                        {interest}
-                      </span>
-                    ))
-                  ) : (
-                    <span className="text-text-muted font-body-md text-xs">
-                      No interests listed
-                    </span>
-                  )}
-                </div>
-              </div>
-
-              {/* LinkedIn / Portfolio Links when present */}
-              {(student.linkedinUrl || student.portfolioUrl) && (
-                <div className="mb-6">
-                  <h3 className="font-label-mono text-xs text-text-muted mb-3 uppercase tracking-widest">
-                    Links
-                  </h3>
-                  <div className="flex flex-col gap-2 font-label-mono text-xs">
-                    {student.linkedinUrl && (
-                      <a
-                        href={
-                          student.linkedinUrl.startsWith('http')
-                            ? student.linkedinUrl
-                            : `https://${student.linkedinUrl}`
-                        }
-                        target="_blank"
-                        rel="noreferrer"
-                        className="flex items-center gap-1.5 text-text-muted hover:text-match-indicator transition-colors"
-                      >
-                        <span className="material-symbols-outlined text-sm">link</span>
-                        <span>LinkedIn</span>
-                      </a>
-                    )}
-                    {student.portfolioUrl && (
-                      <a
-                        href={
-                          student.portfolioUrl.startsWith('http')
-                            ? student.portfolioUrl
-                            : `https://${student.portfolioUrl}`
-                        }
-                        target="_blank"
-                        rel="noreferrer"
-                        className="flex items-center gap-1.5 text-text-muted hover:text-match-indicator transition-colors"
-                      >
-                        <span className="material-symbols-outlined text-sm">link</span>
-                        <span>Portfolio</span>
-                      </a>
-                    )}
-                  </div>
-                </div>
-              )}
+        {matchScore !== null && (
+          <div className="flex items-center gap-5 shrink-0">
+            <MatchTile
+              score={matchScore}
+              breakdown={matchBreakdown}
+              size={140}
+              variant="float"
+            />
+            <div className="flex flex-col">
+              <span className="font-mono text-xs text-[#aaaaaa]">Match</span>
+              <span className="font-display text-[48px] sm:text-[64px] font-extrabold tracking-[-0.045em] leading-none text-white tabular-nums">
+                {matchScore}%
+              </span>
             </div>
+          </div>
+        )}
+      </Card>
 
-            {/* Availability */}
-            <div className="bg-surface-bright p-5 rounded border border-border-hairline mt-6">
-              <h3 className="font-label-mono text-xs text-text-muted mb-3 uppercase tracking-widest">
-                Availability
-              </h3>
-              <ul className="flex flex-col gap-3 font-body-md text-xs md:text-sm list-none p-0 m-0">
-                <li className="flex items-center gap-2">
-                  <span className="material-symbols-outlined text-sm text-match-indicator">
-                    check_circle
-                  </span>
-                  <span>{formatAvailability(student.availability)}</span>
-                </li>
-                {opening?.availabilityNeeds && (
-                  <li className="flex items-center gap-2 text-xs">
-                    {student.availability &&
-                    student.availability.trim().toLowerCase() ===
-                      opening.availabilityNeeds.trim().toLowerCase() ? (
-                      <>
-                        <span className="material-symbols-outlined text-sm text-match-indicator">
-                          task_alt
-                        </span>
-                        <span className="text-on-surface">
-                          Matches opening need ({opening.availabilityNeeds})
-                        </span>
-                      </>
-                    ) : (
-                      <>
-                        <span className="material-symbols-outlined text-sm text-text-muted">
-                          info
-                        </span>
-                        <span className="text-text-muted">
-                          Does not match opening need ({opening.availabilityNeeds})
-                        </span>
-                      </>
-                    )}
-                  </li>
-                )}
-              </ul>
-            </div>
-          </section>
-        </div>
-
-        {/* Tech Stack & GitHub Stats (Col 5-12) */}
-        <div className="md:col-span-8 flex flex-col gap-8">
-          {/* Tech Stack */}
-          <section className="bg-surface-container-lowest border border-border-hairline p-8 rounded-lg">
-            <h2 className="font-headline-md text-lg font-bold mb-6 flex items-center gap-2 border-b border-border-hairline pb-4 text-primary">
-              <span className="material-symbols-outlined text-base">code_blocks</span>
-              Technical Stack & Skills
+      {/* Content Grid */}
+      <div className="grid grid-cols-1 md:grid-cols-12 gap-6">
+        {/* Skills & GitHub Stats */}
+        <div className="md:col-span-7 flex flex-col gap-6">
+          <Card padding="lg" className="flex flex-col gap-4">
+            <h2 className="font-display text-2xl font-extrabold tracking-[-0.03em] text-[#121212]">
+              Skills
             </h2>
-
             <div className="flex flex-wrap gap-2">
               {student.skills && student.skills.length > 0 ? (
                 student.skills.map((skill) => (
                   <span
                     key={skill}
-                    className="px-3.5 py-1.5 bg-surface-container border border-border-hairline font-label-mono text-xs text-primary"
+                    className="px-3.5 py-1.5 rounded-[40px] bg-[#121212] text-white font-mono text-xs font-medium"
                   >
                     {skill}
                   </span>
                 ))
               ) : (
-                <span className="text-text-muted font-body-md text-xs">
-                  No skills listed on this candidate profile.
+                <span className="font-mono text-xs text-[#595959]">
+                  No skills listed.
                 </span>
               )}
             </div>
-          </section>
+          </Card>
 
-          {/* GitHub Cached Stats Preview */}
-          <section className="bg-surface-container-lowest border border-border-hairline p-8 rounded-lg flex-grow">
-            <div className="flex justify-between items-end border-b border-border-hairline pb-4 mb-6">
-              <div>
-                <span className="font-label-mono text-xs text-text-muted uppercase tracking-wider block mb-1">
-                  Verified Metrics
-                </span>
-                <h2 className="font-headline-md text-lg font-bold text-primary m-0 flex items-center gap-2">
-                  <span className="material-symbols-outlined text-base">terminal</span>
-                  GitHub Activity
-                </h2>
-              </div>
+          <Card padding="lg" className="flex flex-col gap-5">
+            <div className="flex items-center justify-between gap-4 border-b border-[#e5e5e5] pb-3">
+              <h2 className="font-display text-2xl font-extrabold tracking-[-0.03em] text-[#121212]">
+                GitHub stats
+              </h2>
               {student.githubUsername && (
                 <a
                   href={`https://github.com/${student.githubUsername}`}
                   target="_blank"
                   rel="noreferrer"
-                  className="font-label-mono text-xs text-match-indicator hover:underline flex items-center gap-1"
+                  className="inline-flex items-center min-h-[44px] font-mono text-xs text-[#0041c9] hover:text-[#121212] transition-colors"
                 >
-                  View GitHub
-                  <span className="material-symbols-outlined text-sm">open_in_new</span>
+                  View GitHub ↗
                 </a>
               )}
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
-              <div className="bg-surface-bright p-5 border border-border-hairline flex flex-col justify-between">
-                <span className="font-label-mono text-xs text-text-muted uppercase tracking-wider">
-                  Public Repos
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="p-4 rounded-[18px] bg-[#f9f9f9] border border-[#e5e5e5]">
+                <span className="font-mono text-xs text-[#595959]">
+                  Public repos
                 </span>
-                <div className="font-display-xl text-3xl md:text-4xl font-extrabold text-primary mt-2">
+                <div className="font-display text-3xl font-extrabold text-[#121212] mt-1 tabular-nums">
                   {githubStats.repoCount ?? 0}
                 </div>
               </div>
 
-              <div className="bg-surface-bright p-5 border border-border-hairline flex flex-col justify-between">
-                <span className="font-label-mono text-xs text-text-muted uppercase tracking-wider">
-                  Contributions (YTD)
+              <div className="p-4 rounded-[18px] bg-[#f9f9f9] border border-[#e5e5e5]">
+                <span className="font-mono text-xs text-[#595959]">
+                  Contributions
                 </span>
-                <div className="font-display-xl text-3xl md:text-4xl font-extrabold text-match-indicator mt-2">
+                <div className="font-display text-3xl font-extrabold text-[#0055ff] mt-1 tabular-nums">
                   {githubStats.contributions ?? 0}
                 </div>
               </div>
 
-              <div className="bg-surface-bright p-5 border border-border-hairline flex flex-col justify-between">
-                <span className="font-label-mono text-xs text-text-muted uppercase tracking-wider">
-                  Top Languages
+              <div className="p-4 rounded-[18px] bg-[#f9f9f9] border border-[#e5e5e5]">
+                <span className="font-mono text-xs text-[#595959]">
+                  Top languages
                 </span>
-                <div className="font-body-md text-xs text-primary font-bold mt-2 truncate">
+                <div className="font-mono text-xs text-[#121212] font-medium mt-2 leading-relaxed">
                   {topLanguagesStr}
                 </div>
               </div>
             </div>
-          </section>
-        </div>
-      </div>
-
-      {/* Match Breakdown Section — 3 Server Rows: Skills (60%), GitHub languages (25%), Availability (15%) */}
-      <section className="bg-surface-container-lowest border border-border-hairline p-8 md:p-10 rounded-lg">
-        <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-4 border-b border-border-hairline pb-4 mb-6">
-          <h2 className="font-headline-lg text-2xl font-bold flex items-center gap-3 text-primary">
-            <span
-              className="material-symbols-outlined text-match-indicator"
-              style={{ fontVariationSettings: "'FILL' 1" }}
-            >
-              analytics
-            </span>
-            Match Breakdown {opening && `• ${opening.title}`}
-          </h2>
-          {matchScore !== null && (
-            <span className="font-display-xl text-2xl font-extrabold text-match-indicator">
-              {matchScore}%
-            </span>
-          )}
+          </Card>
         </div>
 
-        {opening ? (
-          <MatchBreakdown
-            breakdown={matchBreakdown}
-            requiredSkills={opening.requiredSkills}
-            openingAvailability={opening.availabilityNeeds}
-          />
-        ) : (
-          <div className="text-center py-6 text-text-muted font-body-md text-sm">
-            Select a job opening to evaluate this candidate against specific role requirements and
-            skills.
+        {/* Match Breakdown */}
+        <Card padding="lg" className="md:col-span-5 flex flex-col gap-5">
+          <div className="flex justify-between items-baseline border-b border-[#e5e5e5] pb-3">
+            <h2 className="font-display text-2xl font-extrabold tracking-[-0.03em] text-[#121212]">
+              Match breakdown
+            </h2>
+            {matchScore !== null && (
+              <span className="font-display text-2xl font-extrabold text-[#0055ff] tabular-nums">
+                {matchScore}%
+              </span>
+            )}
           </div>
-        )}
-      </section>
+
+          {opening ? (
+            <MatchBreakdown
+              breakdown={matchBreakdown}
+              requiredSkills={opening.requiredSkills}
+              openingAvailability={opening.availabilityNeeds}
+            />
+          ) : (
+            <p className="font-body text-[14px] text-[#595959]">
+              Select a job opening to evaluate this candidate against specific
+              requirements.
+            </p>
+          )}
+        </Card>
+      </div>
 
       {/* ConfirmDialog for Reject Candidate */}
       <ConfirmDialog
@@ -639,15 +547,17 @@ export function CandidateProfile() {
             setIsRejectConfirmOpen(false);
           }
         }}
-        title="Reject Candidate Application?"
+        title="Reject candidate application?"
         description={
           <span>
             Are you sure you want to mark the application from{' '}
-            <strong className="text-primary">{user.name || user.email || 'this candidate'}</strong>{' '}
+            <strong className="text-[#121212]">
+              {user.name || user.email || 'this candidate'}
+            </strong>{' '}
             as rejected?
           </span>
         }
-        confirmText="Reject Application"
+        confirmText="Reject application"
         confirmVariant="danger"
         isLoading={rejectMutation.isPending}
       />

@@ -1,12 +1,16 @@
 import { Outlet } from 'react-router-dom';
+import { useAuth } from '../../hooks/useAuth';
 import Navbar from './Navbar';
 import Footer from './Footer';
 
 export function Layout({ children }) {
+  const { isAuthenticated, role } = useAuth();
+  const hasBottomNav = isAuthenticated && role !== 'admin';
+
   return (
-    <div className="min-h-screen flex flex-col bg-background text-primary">
+    <div className="min-h-screen flex flex-col bg-[#f9f9f9] text-[#121212]">
       <Navbar />
-      <main className="flex-grow w-full max-w-[1440px] mx-auto px-4 md:px-16 py-8">
+      <main className={`flex-grow w-full ${hasBottomNav ? 'pb-20 md:pb-0' : ''}`}>
         {children ? children : <Outlet />}
       </main>
       <Footer />

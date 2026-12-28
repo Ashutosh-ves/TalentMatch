@@ -1,13 +1,27 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { authService } from '../services/authService';
+import { Logo } from '../components/common/Logo';
+import { MatchTile } from '../components/common/MatchTile';
+import { Card } from '../components/common/Card';
+import { Button } from '../components/common/Button';
+
+const FULL_TILE_BREAKDOWN = {
+  skills: { score: 100, applicable: true },
+  github: { score: 100, applicable: true },
+  availability: { score: 100, applicable: true },
+};
 
 export function Register() {
   const { login } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
 
-  const [role, setRole] = useState('student'); // 'student' or 'recruiter'
+  const initialRole =
+    location.state?.defaultRole === 'recruiter' ? 'recruiter' : 'student';
+
+  const [role, setRole] = useState(initialRole);
   const [formData, setFormData] = useState({
     name: '',
     email: '',
@@ -88,7 +102,6 @@ export function Register() {
     e.preventDefault();
     setServerError(null);
 
-    // Validate all fields
     const errors = {
       name: validateField('name', formData.name),
       email: validateField('email', formData.email),
@@ -107,8 +120,7 @@ export function Register() {
       companyName: role === 'recruiter',
     });
 
-    const hasErrors = Object.values(errors).some((err) => Boolean(err));
-    if (hasErrors) {
+    if (Object.values(errors).some(Boolean)) {
       return;
     }
 
@@ -119,16 +131,19 @@ export function Register() {
         name: formData.name.trim(),
         email: formData.email.trim(),
         password: formData.password,
-        role: role,
-        ...(role === 'recruiter' && { companyName: formData.companyName.trim() }),
+        role,
+        ...(role === 'recruiter' && {
+          companyName: formData.companyName.trim(),
+        }),
       };
 
       const result = await authService.register(payload);
 
       if (result.success && result.user) {
-        // Check if user status requires pending approval (Recruiter)
-        if (result.user.status === 'pending' || result.user.role === 'recruiter') {
-          // Reflect pending-approval state rather than immediate dashboard redirect
+        if (
+          result.user.status === 'pending' ||
+          result.user.role === 'recruiter'
+        ) {
           setPendingApprovalUser({
             name: result.user.name,
             email: result.user.email,
@@ -136,21 +151,22 @@ export function Register() {
             status: result.user.status,
           });
         } else {
-          // Student flow: Log in directly and redirect to student dashboard
           login(result.user, result.token);
           navigate('/student/dashboard', { replace: true });
         }
       } else {
         setServerError({
           title: 'Registration failed',
-          message: result.message || 'Unable to complete registration. Please try again.',
+          message:
+            result.message || 'Unable to complete registration. Please try again.',
         });
       }
     } catch (err) {
       if (!err.response) {
         setServerError({
           title: 'Connection error',
-          message: "Can't reach the server. Check your connection and try again in a moment.",
+          message:
+            "Can't reach the server. Check your connection and try again in a moment.",
         });
       } else if (err.response.status === 429) {
         setServerError({
@@ -177,7 +193,8 @@ export function Register() {
         } else {
           setServerError({
             title: 'Registration failed',
-            message: resp?.message || 'Unable to create account. Please try again.',
+            message:
+              resp?.message || 'Unable to create account. Please try again.',
           });
         }
       }
@@ -187,232 +204,295 @@ export function Register() {
   };
 
   return (
-    <div className="flex items-center justify-center py-6 md:py-12">
-      <main className="w-full max-w-[480px] bg-surface-container-lowest border border-border-hairline rounded-none p-8 md:p-12 relative">
-        {/* Pending Approval Confirmation View (for Recruiter / Company) */}
-        {pendingApprovalUser ? (
-          <div className="text-center py-4">
-            <div className="w-16 h-16 mx-auto mb-6 flex items-center justify-center bg-surface-container border border-border-hairline">
-              <span className="material-symbols-outlined text-3xl text-primary">
-                hourglass_top
-              </span>
-            </div>
+    <div className="max-w-[1040px] mx-auto px-4 sm:px-8 py-8 sm:py-12">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6 sm:gap-8 items-stretch">
+        {/* Dark Brand Panel matching design-reference/Auth.html */}
+        <Card
+          tone="dark"
+          padding="lg"
+          className="hidden md:flex flex-col justify-between gap-10 p-10"
+        >
+          <h2 className="font-display text-[48px] lg:text-[56px] font-extrabold tracking-[-0.045em] leading-[0.96] text-white">
+            Skills over
+            <br />
+            resumes.
+          </h2>
 
-            <h1 className="font-headline-lg text-2xl md:text-3xl font-extrabold uppercase text-primary tracking-tight mb-2">
-              Registration Submitted
-            </h1>
-
-            <div className="inline-block px-3 py-1 font-label-mono text-xs uppercase bg-surface-container border border-border-hairline text-primary mb-6">
-              Status: Pending Approval
-            </div>
-
-            <p className="font-body-md text-sm text-text-muted mb-6 leading-relaxed">
-              Your company account for{' '}
-              <span className="font-bold text-primary">
-                {pendingApprovalUser.companyName || pendingApprovalUser.name}
-              </span>{' '}
-              has been registered. An administrator will review your credentials before granting access to post openings and browse talent.
-            </p>
-
-            <div className="p-4 bg-surface-container-low border border-border-hairline text-left mb-8 text-xs font-label-mono space-y-1">
-              <div>
-                <span className="text-text-muted">Account Name:</span> {pendingApprovalUser.name}
-              </div>
-              <div>
-                <span className="text-text-muted">Registered Email:</span> {pendingApprovalUser.email}
-              </div>
-              <div>
-                <span className="text-text-muted">Access Level:</span> Recruiter (Pending)
-              </div>
-            </div>
-
-            <Link
-              to="/login"
-              className="inline-block w-full font-label-mono text-xs uppercase tracking-widest bg-primary text-on-primary py-4 px-6 hover:bg-secondary-container transition-colors text-center font-bold"
-            >
-              Back to Sign In
-            </Link>
+          <div className="py-2">
+            <MatchTile
+              score={100}
+              breakdown={FULL_TILE_BREAKDOWN}
+              size={220}
+              variant="float"
+            />
           </div>
-        ) : (
-          <>
-            {/* Header matching stitch_talent_match_web_ui/talent_match_register */}
-            <header className="mb-8 text-center">
-              <h1 className="font-headline-lg text-2xl md:text-3xl font-bold text-primary uppercase tracking-tight mb-2">
-                Create Account.
-              </h1>
-              <p className="font-body-md text-sm text-text-muted">
-                Join the professional network for ambitious talent.
+
+          <p className="font-body text-[15px] text-[#aaaaaa]">
+            Your match, built from what you have made.
+          </p>
+        </Card>
+
+        {/* Register / Pending Approval Card */}
+        <Card padding="lg" className="flex flex-col justify-center gap-5 sm:p-8">
+          {pendingApprovalUser ? (
+            <div className="flex flex-col items-start gap-5">
+              <MatchTile
+                size={64}
+                breakdown={{
+                  skills: { score: 0, applicable: true },
+                  github: { score: 0, applicable: true },
+                  availability: { score: 0, applicable: true },
+                }}
+              />
+              <div>
+                <span className="inline-flex items-center px-3 py-1 rounded-[40px] border border-dashed border-[#777777] font-mono text-xs text-[#595959] mb-3">
+                  Status: Pending approval
+                </span>
+                <h1 className="font-display text-[32px] sm:text-[40px] font-extrabold tracking-[-0.04em] leading-tight text-[#121212]">
+                  Waiting for approval
+                </h1>
+              </div>
+
+              <p className="font-body text-[15px] text-[#595959] leading-relaxed">
+                Your recruiter account for{' '}
+                <strong className="text-[#121212]">
+                  {pendingApprovalUser.companyName || pendingApprovalUser.name}
+                </strong>{' '}
+                has been registered. An admin will review it before you can post
+                openings and browse candidates.
               </p>
-            </header>
 
-            {/* Role Toggle Button Group */}
-            <div
-              aria-label="Role selection"
-              className="flex border border-border-hairline p-1 mb-8"
-              role="group"
-            >
-              <button
-                type="button"
-                id="role-student"
-                onClick={() => handleRoleToggle('student')}
-                className={`flex-1 py-3 text-center font-label-mono text-xs uppercase tracking-wider transition-colors focus:outline-none cursor-pointer ${
-                  role === 'student'
-                    ? 'text-on-primary bg-primary font-bold'
-                    : 'text-text-muted hover:text-primary'
-                }`}
-              >
-                STUDENT
-              </button>
-              <button
-                type="button"
-                id="role-company"
-                onClick={() => handleRoleToggle('recruiter')}
-                className={`flex-1 py-3 text-center font-label-mono text-xs uppercase tracking-wider transition-colors focus:outline-none cursor-pointer ${
-                  role === 'recruiter'
-                    ? 'text-on-primary bg-primary font-bold'
-                    : 'text-text-muted hover:text-primary'
-                }`}
-              >
-                COMPANY
-              </button>
-            </div>
-
-            {/* Server Error Alert */}
-            {serverError && (
-              <div className="flex items-start space-x-3 p-4 bg-error-container text-on-error-container border-l-4 border-error mb-6">
-                <span className="material-symbols-outlined text-error text-xl">error</span>
+              <div className="w-full p-4 rounded-[18px] bg-[#f9f9f9] border border-[#e5e5e5] font-mono text-xs text-[#595959] flex flex-col gap-1.5">
                 <div>
-                  <p className="font-label-sm text-xs font-bold text-error">{serverError.title}</p>
-                  <p className="font-body-md text-xs text-error mt-0.5">{serverError.message}</p>
+                  <span className="text-[#121212] font-semibold">Name:</span>{' '}
+                  {pendingApprovalUser.name}
+                </div>
+                <div>
+                  <span className="text-[#121212] font-semibold">Email:</span>{' '}
+                  {pendingApprovalUser.email}
+                </div>
+                <div>
+                  <span className="text-[#121212] font-semibold">Access:</span>{' '}
+                  Recruiter (Pending)
                 </div>
               </div>
-            )}
 
-            {/* Registration Form */}
-            <form onSubmit={handleSubmit} className="space-y-6" noValidate>
-              {/* Full Name */}
-              <div>
-                <label className="sr-only" htmlFor="name">
-                  Full Name
-                </label>
-                <input
-                  id="name"
-                  name="name"
-                  type="text"
-                  required
-                  aria-invalid={Boolean(fieldErrors.name)}
-                  value={formData.name}
-                  onChange={handleChange}
-                  onBlur={handleBlur}
-                  placeholder="FULL NAME"
-                  className={`block w-full border-0 border-b-2 ${
-                    fieldErrors.name ? 'border-error' : 'border-border-hairline focus:border-primary'
-                  } bg-transparent py-3.5 pl-0 pr-4 text-primary font-body-md text-sm placeholder:font-label-mono placeholder:text-xs placeholder:text-text-muted focus:ring-0 transition-colors rounded-none outline-none`}
-                />
-                {fieldErrors.name && (
-                  <p className="text-xs font-label-mono text-error mt-1">{fieldErrors.name}</p>
-                )}
+              <Button to="/login" className="w-full">
+                Back to log in
+              </Button>
+            </div>
+          ) : (
+            <>
+              <Logo size={26} wordmarkClassName="text-[21px]" className="text-[#121212]" />
+
+              <h1 className="font-display text-[36px] sm:text-[48px] font-extrabold tracking-[-0.045em] leading-[0.98] text-[#121212]">
+                Create account
+              </h1>
+
+              {/* Role Toggle */}
+              <div
+                role="group"
+                aria-label="Role selection"
+                className="flex flex-wrap gap-2"
+              >
+                <Button
+                  id="role-student"
+                  variant={role === 'student' ? 'primary' : 'outline'}
+                  aria-pressed={role === 'student'}
+                  onClick={() => handleRoleToggle('student')}
+                >
+                  I’m a student
+                </Button>
+                <Button
+                  id="role-company"
+                  variant={role === 'recruiter' ? 'primary' : 'outline'}
+                  aria-pressed={role === 'recruiter'}
+                  onClick={() => handleRoleToggle('recruiter')}
+                >
+                  I’m hiring
+                </Button>
               </div>
 
-              {/* Company Name (visible only when Company role selected) */}
-              {role === 'recruiter' && (
-                <div>
-                  <label className="sr-only" htmlFor="companyName">
-                    Company Name
-                  </label>
-                  <input
-                    id="companyName"
-                    name="companyName"
-                    type="text"
-                    required
-                    aria-invalid={Boolean(fieldErrors.companyName)}
-                    value={formData.companyName}
-                    onChange={handleChange}
-                    onBlur={handleBlur}
-                    placeholder="COMPANY NAME"
-                    className={`block w-full border-0 border-b-2 ${
-                      fieldErrors.companyName ? 'border-error' : 'border-border-hairline focus:border-primary'
-                    } bg-transparent py-3.5 pl-0 pr-4 text-primary font-body-md text-sm placeholder:font-label-mono placeholder:text-xs placeholder:text-text-muted focus:ring-0 transition-colors rounded-none outline-none`}
-                  />
-                  {fieldErrors.companyName && (
-                    <p className="text-xs font-label-mono text-error mt-1">{fieldErrors.companyName}</p>
-                  )}
+              {/* Server Error Alert */}
+              {serverError && (
+                <div
+                  role="alert"
+                  className="px-4 py-3 rounded-[14px] border-[1.5px] border-[#ba1a1a] text-[#ba1a1a] text-[14px]"
+                >
+                  <p className="font-display font-bold text-[14px]">
+                    {serverError.title}
+                  </p>
+                  <p className="font-body text-[13px] mt-0.5">
+                    {serverError.message}
+                  </p>
                 </div>
               )}
 
-              {/* Email Address */}
-              <div>
-                <label className="sr-only" htmlFor="email">
-                  Email Address
-                </label>
-                <input
-                  id="email"
-                  name="email"
-                  type="email"
-                  required
-                  aria-invalid={Boolean(fieldErrors.email)}
-                  value={formData.email}
-                  onChange={handleChange}
-                  onBlur={handleBlur}
-                  placeholder="EMAIL ADDRESS"
-                  className={`block w-full border-0 border-b-2 ${
-                    fieldErrors.email ? 'border-error' : 'border-border-hairline focus:border-primary'
-                  } bg-transparent py-3.5 pl-0 pr-4 text-primary font-body-md text-sm placeholder:font-label-mono placeholder:text-xs placeholder:text-text-muted focus:ring-0 transition-colors rounded-none outline-none`}
-                />
-                {fieldErrors.email && (
-                  <p className="text-xs font-label-mono text-error mt-1">{fieldErrors.email}</p>
+              <form onSubmit={handleSubmit} className="flex flex-col gap-4" noValidate>
+                <div className="flex flex-col gap-1.5">
+                  <label
+                    htmlFor="name"
+                    className="font-display font-bold text-[15px] text-[#121212]"
+                  >
+                    Full name
+                  </label>
+                  <input
+                    id="name"
+                    name="name"
+                    type="text"
+                    autoComplete="name"
+                    required
+                    aria-invalid={Boolean(fieldErrors.name)}
+                    aria-describedby={fieldErrors.name ? 'reg-name-error' : undefined}
+                    value={formData.name}
+                    onChange={handleChange}
+                    onBlur={handleBlur}
+                    placeholder="Your full name"
+                    className={`tm-input w-full ${
+                      fieldErrors.name ? 'tm-input-error' : ''
+                    }`}
+                  />
+                  {fieldErrors.name && (
+                    <p
+                      id="reg-name-error"
+                      className="font-mono text-xs text-[#ba1a1a]"
+                    >
+                      {fieldErrors.name}
+                    </p>
+                  )}
+                </div>
+
+                {role === 'recruiter' && (
+                  <div className="flex flex-col gap-1.5">
+                    <label
+                      htmlFor="companyName"
+                      className="font-display font-bold text-[15px] text-[#121212]"
+                    >
+                      Company name
+                    </label>
+                    <input
+                      id="companyName"
+                      name="companyName"
+                      type="text"
+                      autoComplete="organization"
+                      required
+                      aria-invalid={Boolean(fieldErrors.companyName)}
+                      aria-describedby={
+                        fieldErrors.companyName ? 'reg-company-error' : undefined
+                      }
+                      value={formData.companyName}
+                      onChange={handleChange}
+                      onBlur={handleBlur}
+                      placeholder="Your company name"
+                      className={`tm-input w-full ${
+                        fieldErrors.companyName ? 'tm-input-error' : ''
+                      }`}
+                    />
+                    {fieldErrors.companyName && (
+                      <p
+                        id="reg-company-error"
+                        className="font-mono text-xs text-[#ba1a1a]"
+                      >
+                        {fieldErrors.companyName}
+                      </p>
+                    )}
+                  </div>
                 )}
-              </div>
 
-              {/* Password */}
-              <div className="relative">
-                <label className="sr-only" htmlFor="password">
-                  Password
-                </label>
-                <input
-                  id="password"
-                  name="password"
-                  type="password"
-                  required
-                  aria-invalid={Boolean(fieldErrors.password)}
-                  value={formData.password}
-                  onChange={handleChange}
-                  onBlur={handleBlur}
-                  placeholder="PASSWORD (MIN 6 CHARACTERS)"
-                  className={`block w-full border-0 border-b-2 ${
-                    fieldErrors.password ? 'border-error' : 'border-border-hairline focus:border-primary'
-                  } bg-transparent py-3.5 pl-0 pr-4 text-primary font-body-md text-sm placeholder:font-label-mono placeholder:text-xs placeholder:text-text-muted focus:ring-0 transition-colors rounded-none outline-none`}
-                />
-                {fieldErrors.password && (
-                  <p className="text-xs font-label-mono text-error mt-1">{fieldErrors.password}</p>
-                )}
-              </div>
+                <div className="flex flex-col gap-1.5">
+                  <label
+                    htmlFor="email"
+                    className="font-display font-bold text-[15px] text-[#121212]"
+                  >
+                    Email
+                  </label>
+                  <input
+                    id="email"
+                    name="email"
+                    type="email"
+                    autoComplete="email"
+                    required
+                    aria-invalid={Boolean(fieldErrors.email)}
+                    aria-describedby={fieldErrors.email ? 'reg-email-error' : undefined}
+                    value={formData.email}
+                    onChange={handleChange}
+                    onBlur={handleBlur}
+                    placeholder="you@example.com"
+                    className={`tm-input w-full ${
+                      fieldErrors.email ? 'tm-input-error' : ''
+                    }`}
+                  />
+                  {fieldErrors.email && (
+                    <p
+                      id="reg-email-error"
+                      className="font-mono text-xs text-[#ba1a1a]"
+                    >
+                      {fieldErrors.email}
+                    </p>
+                  )}
+                </div>
 
-              {/* Submit Button */}
-              <button
-                type="submit"
-                disabled={isSubmitting}
-                className="w-full bg-primary text-on-primary font-label-mono text-xs py-4 px-6 uppercase tracking-wider hover:bg-secondary-container disabled:opacity-60 transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary mt-8 font-bold cursor-pointer"
-              >
-                {isSubmitting ? 'REGISTERING...' : 'REGISTER'}
-              </button>
-            </form>
+                <div className="flex flex-col gap-1.5">
+                  <label
+                    htmlFor="password"
+                    className="font-display font-bold text-[15px] text-[#121212]"
+                  >
+                    Password
+                  </label>
+                  <input
+                    id="password"
+                    name="password"
+                    type="password"
+                    autoComplete="new-password"
+                    required
+                    aria-invalid={Boolean(fieldErrors.password)}
+                    aria-describedby={
+                      fieldErrors.password ? 'reg-password-error' : undefined
+                    }
+                    value={formData.password}
+                    onChange={handleChange}
+                    onBlur={handleBlur}
+                    placeholder="At least 6 characters"
+                    className={`tm-input w-full ${
+                      fieldErrors.password ? 'tm-input-error' : ''
+                    }`}
+                  />
+                  {fieldErrors.password && (
+                    <p
+                      id="reg-password-error"
+                      className="font-mono text-xs text-[#ba1a1a]"
+                    >
+                      {fieldErrors.password}
+                    </p>
+                  )}
+                </div>
 
-            {/* Footer Links */}
-            <div className="mt-8 text-center">
-              <Link
-                to="/login"
-                className="font-body-md text-xs md:text-sm text-text-muted hover:text-primary transition-colors"
-              >
+                <Button
+                  type="submit"
+                  disabled={isSubmitting}
+                  className="w-full mt-2"
+                >
+                  {isSubmitting ? 'Creating account...' : 'Create account'}
+                </Button>
+              </form>
+
+              <p className="font-body text-[14px] text-[#595959]">
+                An admin approves recruiter accounts before you can post openings.
+              </p>
+
+              <p className="font-body text-[15px] text-[#595959]">
                 Already have an account?{' '}
-                <span className="font-bold underline decoration-border-hairline underline-offset-4 text-primary">
-                  Sign In
-                </span>
-              </Link>
-            </div>
-          </>
-        )}
-      </main>
+                <Link
+                  to="/login"
+                  className="inline-flex items-center min-h-[44px] font-bold text-[#121212] hover:text-[#0055ff] underline transition-colors"
+                >
+                  Log in
+                </Link>
+              </p>
+            </>
+          )}
+        </Card>
+      </div>
     </div>
   );
 }

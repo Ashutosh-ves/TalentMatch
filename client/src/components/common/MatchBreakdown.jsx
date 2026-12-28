@@ -1,4 +1,5 @@
 // Canonical languages mapping matching server/services/matchService.js
+// Used only to display missing language chips when the server breakdown omits a `missing` array.
 const PROGRAMMING_LANGUAGES = {
   javascript: 'JavaScript',
   js: 'JavaScript',
@@ -43,18 +44,48 @@ const getCanonicalLanguage = (str) => {
   return PROGRAMMING_LANGUAGES[key] || null;
 };
 
+const CheckIcon = () => (
+  <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true" className="shrink-0">
+    <path
+      d="M2.2 6.3l2.4 2.4 5.2-5.4"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </svg>
+);
+
+const CloseIcon = () => (
+  <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true" className="shrink-0">
+    <path
+      d="M2 2l6 6M8 2l-6 6"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+    />
+  </svg>
+);
+
 /**
  * Reusable 3-row Match Breakdown component matching server matchBreakdown contract:
  * 1. Skills (60%)
  * 2. GitHub languages (25%)
  * 3. Availability (15%)
+ *
+ * Weights 60/25/15 apply only to parts with applicable=true and are renormalised by the server.
  */
 export function MatchBreakdown({
   breakdown,
   requiredSkills = [],
   openingAvailability = '',
+  tone = 'light', // 'light' | 'dark'
   className = '',
 }) {
+  const isDark = tone === 'dark';
+
   const skillsData = breakdown?.skills || null;
   const githubData = breakdown?.github || null;
   const availabilityData = breakdown?.availability || null;
@@ -70,7 +101,6 @@ export function MatchBreakdown({
   const githubScore = typeof githubData?.score === 'number' ? githubData.score : null;
   const matchedLanguages = Array.isArray(githubData?.matched) ? githubData.matched : [];
 
-  // Derive missing languages if not explicitly passed
   let missingLanguages = [];
   if (isGithubApplicable) {
     if (Array.isArray(githubData?.missing)) {
@@ -126,36 +156,52 @@ export function MatchBreakdown({
     },
   ];
 
+  const dividerClass = isDark ? 'border-[#2c2c32]' : 'border-[#e5e5e5]';
+  const trackClass = isDark ? 'bg-[#2c2c32]' : 'bg-[#e2e2e2]';
+  const titleClass = isDark ? 'text-white' : 'text-[#121212]';
+  const scoreClass = isDark ? 'text-[#5b97ff]' : 'text-[#0041c9]';
+  const mutedClass = isDark ? 'text-[#aaaaaa]' : 'text-[#595959]';
+  const matchedChipClass = isDark
+    ? 'bg-white text-[#121212]'
+    : 'bg-[#121212] text-white';
+  const missingChipClass = isDark
+    ? 'border border-dashed border-[#aaaaaa] text-[#d4d4d4]'
+    : 'border border-dashed border-[#777777] text-[#595959]';
+  const naBadgeClass = isDark
+    ? 'border border-dashed border-[#aaaaaa]/70 text-[#aaaaaa]'
+    : 'border border-dashed border-[#777777] text-[#595959]';
+
   return (
-    <div className={`flex flex-col gap-6 ${className}`}>
+    <div className={`flex flex-col gap-5 ${className}`}>
       {rows.map((row) => (
         <div
           key={row.id}
-          className="flex flex-col gap-2.5 pb-5 border-b border-border-hairline last:border-b-0 last:pb-0"
+          className={`flex flex-col gap-2.5 pb-5 border-b last:border-b-0 last:pb-0 ${dividerClass}`}
         >
           {/* Row Header: Title & Score / Not applicable */}
-          <div className="flex justify-between items-baseline gap-2">
-            <span className="font-label-mono text-xs uppercase tracking-wider text-primary font-bold">
+          <div className="flex justify-between items-center gap-3">
+            <span className={`font-display-xl text-[15px] font-bold tracking-[-0.01em] ${titleClass}`}>
               {row.title}
             </span>
-            <div>
-              {row.applicable ? (
-                <span className="font-label-mono text-xs font-bold text-match-indicator">
-                  {row.score ?? 0}%
-                </span>
-              ) : (
-                <span className="font-label-mono text-xs text-text-muted italic bg-surface-container px-2 py-0.5 border border-border-hairline">
-                  Not applicable
-                </span>
-              )}
-            </div>
+            {row.applicable ? (
+              <span className={`font-label-mono text-xs font-semibold tabular-nums ${scoreClass}`}>
+                {row.score ?? 0}%
+              </span>
+            ) : (
+              <span className={`font-label-mono text-xs px-2.5 py-0.5 rounded-full ${naBadgeClass}`}>
+                Not applicable
+              </span>
+            )}
           </div>
 
-          {/* Progress Bar (when applicable and score is a number) */}
+          {/* Blue bar showing matched amount */}
           {row.applicable && typeof row.score === 'number' && (
-            <div className="w-full h-1.5 bg-surface-container overflow-hidden">
+            <div
+              className={`w-full h-2.5 rounded-full overflow-hidden ${trackClass}`}
+              aria-hidden="true"
+            >
               <div
-                className="h-full bg-match-indicator transition-all duration-500"
+                className="h-full bg-[#0055ff] rounded-full transition-all duration-500"
                 style={{ width: `${Math.max(0, Math.min(100, row.score))}%` }}
               />
             </div>
@@ -163,53 +209,56 @@ export function MatchBreakdown({
 
           {/* Chips Display */}
           {row.applicable ? (
-            <div className="flex flex-wrap items-center gap-1.5 pt-1">
+            <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
               {row.isAvailability ? (
-                /* Availability Chips */
                 row.isMatched ? (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-green-500/10 text-match-indicator border border-match-indicator/30 font-label-mono text-[11px] font-semibold">
-                    <span className="material-symbols-outlined text-[13px]">check</span>
-                    {row.studentValue ? `Aligned: ${row.studentValue}` : 'Aligned'}
+                  <span
+                    className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full font-label-mono text-[12px] font-medium ${matchedChipClass}`}
+                  >
+                    <CheckIcon />
+                    <span>{row.studentValue ? `Aligned: ${row.studentValue}` : 'Aligned'}</span>
                   </span>
                 ) : (
                   <>
                     {row.studentValue && (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-surface-container text-text-muted border border-border-hairline font-label-mono text-[11px]">
-                        <span className="material-symbols-outlined text-[13px]">person</span>
-                        Student: {row.studentValue}
+                      <span
+                        className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full font-label-mono text-[12px] ${missingChipClass}`}
+                      >
+                        <CloseIcon />
+                        <span>Student: {row.studentValue}</span>
                       </span>
                     )}
                     {row.openingValue && (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-300 dark:border-amber-700/50 font-label-mono text-[11px]">
-                        <span className="material-symbols-outlined text-[13px]">schedule</span>
-                        Required: {row.openingValue}
+                      <span
+                        className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full font-label-mono text-[12px] ${missingChipClass}`}
+                      >
+                        <span>Required: {row.openingValue}</span>
                       </span>
                     )}
                   </>
                 )
               ) : (
-                /* Skills & GitHub Chips */
                 <>
                   {row.matched.map((item) => (
                     <span
                       key={`matched-${item}`}
-                      className="inline-flex items-center gap-1 px-2 py-0.5 bg-green-500/10 text-match-indicator border border-match-indicator/30 font-label-mono text-[11px] font-semibold"
+                      className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full font-label-mono text-[12px] font-medium ${matchedChipClass}`}
                     >
-                      <span className="material-symbols-outlined text-[13px]">check</span>
-                      {item}
+                      <CheckIcon />
+                      <span>{item}</span>
                     </span>
                   ))}
                   {row.missing.map((item) => (
                     <span
                       key={`missing-${item}`}
-                      className="inline-flex items-center gap-1 px-2 py-0.5 bg-surface-container text-text-muted border border-border-hairline font-label-mono text-[11px]"
+                      className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full font-label-mono text-[12px] ${missingChipClass}`}
                     >
-                      <span className="material-symbols-outlined text-[13px] text-text-muted">close</span>
-                      {item}
+                      <CloseIcon />
+                      <span>{item}</span>
                     </span>
                   ))}
                   {row.matched.length === 0 && row.missing.length === 0 && (
-                    <span className="font-label-mono text-xs text-text-muted">
+                    <span className={`font-label-mono text-xs ${mutedClass}`}>
                       {row.emptyMessage}
                     </span>
                   )}
@@ -217,9 +266,9 @@ export function MatchBreakdown({
               )}
             </div>
           ) : (
-            <div className="text-xs font-label-mono text-text-muted">
-              Not applicable for this opening.
-            </div>
+            <p className={`font-label-mono text-xs ${mutedClass}`}>
+              Not counted in this match score.
+            </p>
           )}
         </div>
       ))}

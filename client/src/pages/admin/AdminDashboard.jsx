@@ -2,17 +2,46 @@ import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import adminService from '../../services/adminService';
 import { ConfirmDialog } from '../../components/common/ConfirmDialog';
+import { Button } from '../../components/common/Button';
+import { Card } from '../../components/common/Card';
+import { EmptyState } from '../../components/common/EmptyState';
+import { Skeleton } from '../../components/common/Skeleton';
+
+const CheckIcon = () => (
+  <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" className="shrink-0">
+    <path
+      d="M2.5 7.3l3 3 6-6.3"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </svg>
+);
+
+const CloseIcon = () => (
+  <svg width="13" height="13" viewBox="0 0 14 14" aria-hidden="true" className="shrink-0">
+    <path
+      d="M3 3l8 8M11 3l-8 8"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+    />
+  </svg>
+);
 
 export function AdminDashboard() {
   const queryClient = useQueryClient();
   const [feedback, setFeedback] = useState(null);
   const [pendingAction, setPendingAction] = useState(null); // { type: 'approve' | 'reject', recruiter }
 
-  // 1. Fetch pending recruiters
   const {
     data: pendingData,
     isLoading,
     error,
+    refetch,
   } = useQuery({
     queryKey: ['pendingRecruiters'],
     queryFn: () => adminService.getPendingRecruiters(),
@@ -20,7 +49,6 @@ export function AdminDashboard() {
 
   const recruiters = pendingData?.recruiters || [];
 
-  // 2. Approve Mutation
   const approveMutation = useMutation({
     mutationFn: (id) => adminService.approveRecruiter(id),
     onSuccess: (res) => {
@@ -33,12 +61,14 @@ export function AdminDashboard() {
     onError: (err) => {
       setFeedback({
         type: 'error',
-        message: err.response?.data?.message || err.message || 'Failed to approve recruiter.',
+        message:
+          err.response?.data?.message ||
+          err.message ||
+          'Failed to approve recruiter.',
       });
     },
   });
 
-  // 3. Reject Mutation
   const rejectMutation = useMutation({
     mutationFn: (id) => adminService.rejectRecruiter(id),
     onSuccess: (res) => {
@@ -51,7 +81,10 @@ export function AdminDashboard() {
     onError: (err) => {
       setFeedback({
         type: 'error',
-        message: err.response?.data?.message || err.message || 'Failed to reject recruiter.',
+        message:
+          err.response?.data?.message ||
+          err.message ||
+          'Failed to reject recruiter.',
       });
     },
   });
@@ -67,87 +100,171 @@ export function AdminDashboard() {
     return url.replace(/^https?:\/\//, '').replace(/\/$/, '');
   };
 
+  const isActionPending = approveMutation.isPending || rejectMutation.isPending;
+
   return (
-    <div className="py-8 md:py-16">
-      {/* Header matching stitch design */}
-      <header className="mb-12 md:mb-16">
-        <h1 className="font-display-xl text-3xl md:text-5xl lg:text-6xl text-primary font-bold tracking-tight mb-4">
-          Pending Registrations
+    <div className="max-w-[960px] mx-auto px-4 sm:px-8 py-8 flex flex-col gap-6">
+      {/* Header matching design-reference/Admin.html */}
+      <header className="flex flex-wrap items-baseline justify-between gap-4">
+        <h1 className="font-display text-[36px] sm:text-[56px] font-extrabold tracking-[-0.045em] leading-[0.95] text-[#121212]">
+          Recruiter approvals
         </h1>
-        <p className="font-body-lg text-base md:text-lg text-on-surface-variant max-w-2xl">
-          Review and approve incoming recruiter accounts to grant them access to the talent gallery.
-        </p>
+        {!isLoading && !error && (
+          <span className="font-mono text-xs text-[#595959]">
+            ( {recruiters.length} ) pending
+          </span>
+        )}
       </header>
 
       {/* Inline Feedback Banner */}
       {feedback && (
         <div
-          className={`mb-8 p-4 flex items-center justify-between border-l-4 ${
+          role={feedback.type === 'error' ? 'alert' : 'status'}
+          className={`flex items-center justify-between gap-4 px-5 py-3.5 rounded-[24px] border-[1.5px] ${
             feedback.type === 'success'
-              ? 'bg-surface-container text-primary border-primary'
-              : 'bg-error-container text-on-error-container border-error'
+              ? 'bg-white border-[#121212] text-[#121212]'
+              : 'bg-white border-[#ba1a1a] text-[#ba1a1a]'
           }`}
         >
-          <div className="flex items-center gap-2 text-xs font-label-mono">
-            <span className="material-symbols-outlined text-base">
-              {feedback.type === 'success' ? 'check_circle' : 'error'}
-            </span>
+          <span className="inline-flex items-center gap-2 text-[14px] font-medium">
+            {feedback.type === 'success' && <CheckIcon />}
             <span>{feedback.message}</span>
-          </div>
+          </span>
           <button
+            type="button"
             onClick={() => setFeedback(null)}
-            className="text-text-muted hover:text-primary font-bold text-sm"
+            aria-label="Dismiss message"
+            className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] -my-2 -mr-2 rounded-full hover:bg-[#f3f3f3] cursor-pointer"
           >
-            ×
+            <CloseIcon />
           </button>
         </div>
       )}
 
-      {/* Registrations Table/List Area matching stitch design */}
-      <div className="bg-surface-container-lowest border border-border-hairline w-full overflow-hidden">
-        {/* Table Header (Desktop) */}
-        <div className="hidden md:grid grid-cols-12 gap-6 border-b border-border-hairline p-6 bg-surface-bright font-label-mono text-xs text-on-surface-variant uppercase tracking-wider">
-          <div className="col-span-3">Company Name</div>
-          <div className="col-span-3">Recruiter Name</div>
-          <div className="col-span-3">Website URL</div>
-          <div className="col-span-1">Date</div>
-          <div className="col-span-2 text-right">Actions</div>
-        </div>
+      {/* Loading State */}
+      {isLoading && (
+        <Card padding="none" className="overflow-hidden">
+          <Skeleton variant="row" count={3} />
+        </Card>
+      )}
 
-        {/* Loading State */}
-        {isLoading && (
-          <div className="p-8 space-y-4 animate-pulse">
-            {[1, 2, 3].map((i) => (
-              <div key={i} className="h-16 bg-surface-container w-full rounded"></div>
-            ))}
+      {/* Error State */}
+      {error && (
+        <EmptyState
+          title="Couldn’t load pending registrations"
+          description={
+            error.response?.data?.message || 'Check your connection and retry.'
+          }
+          actionLabel="Retry"
+          onAction={() => refetch()}
+        />
+      )}
+
+      {/* Empty State */}
+      {!isLoading && !error && recruiters.length === 0 && (
+        <EmptyState
+          title="No pending registrations"
+          description="All recruiter registration requests have been processed."
+          showTile={true}
+        />
+      )}
+
+      {/* Desktop Table (>= 700px) */}
+      {!isLoading && !error && recruiters.length > 0 && (
+        <>
+          <div className="hidden min-[700px]:block bg-white border-[1.5px] border-[#dcdcdc] rounded-[24px] overflow-hidden">
+            <table className="w-full border-collapse">
+              <thead>
+                <tr className="font-mono text-xs text-[#595959] border-b border-[#e5e5e5]">
+                  <th className="text-left font-medium px-5 py-3.5">Company</th>
+                  <th className="text-left font-medium px-4 py-3.5">Recruiter</th>
+                  <th className="text-left font-medium px-4 py-3.5">Website</th>
+                  <th className="text-left font-medium px-4 py-3.5">Requested</th>
+                  <th className="text-right font-medium px-5 py-3.5">
+                    <span className="sr-only">Actions</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#e5e5e5]">
+                {recruiters.map((recruiter) => {
+                  const companyName =
+                    recruiter.companyName || recruiter.name || 'Company';
+                  const recruiterName = recruiter.name || 'Recruiter';
+                  const rawWebsite = recruiter.websiteUrl || '';
+                  const displayUrl = rawWebsite
+                    ? formatWebsiteUrl(rawWebsite)
+                    : recruiter.email || '—';
+                  const href = rawWebsite
+                    ? rawWebsite.startsWith('http')
+                      ? rawWebsite
+                      : `https://${rawWebsite}`
+                    : `mailto:${recruiter.email}`;
+
+                  return (
+                    <tr
+                      key={recruiter._id}
+                      className="hover:bg-[#f9f9f9] transition-colors"
+                    >
+                      <td className="px-5 py-4 font-display font-bold text-[16px] text-[#121212]">
+                        {companyName}
+                      </td>
+                      <td className="px-4 py-4">
+                        <div className="text-[15px] text-[#121212]">
+                          {recruiterName}
+                        </div>
+                        {recruiter.email && (
+                          <div className="font-mono text-xs text-[#595959]">
+                            {recruiter.email}
+                          </div>
+                        )}
+                      </td>
+                      <td className="px-4 py-4">
+                        <a
+                          href={href}
+                          target={rawWebsite ? '_blank' : undefined}
+                          rel="noreferrer"
+                          className="inline-flex items-center min-h-[44px] font-mono text-xs text-[#121212] hover:text-[#0055ff] transition-colors truncate max-w-[180px]"
+                        >
+                          {displayUrl}
+                          {rawWebsite ? ' ↗' : ''}
+                        </a>
+                      </td>
+                      <td className="px-4 py-4 font-mono text-xs text-[#595959] whitespace-nowrap">
+                        {formatDate(recruiter.createdAt)}
+                      </td>
+                      <td className="px-5 py-4">
+                        <div className="flex items-center justify-end gap-2">
+                          <Button
+                            disabled={isActionPending}
+                            onClick={() =>
+                              setPendingAction({ type: 'approve', recruiter })
+                            }
+                          >
+                            Approve
+                          </Button>
+                          <Button
+                            variant="outline"
+                            disabled={isActionPending}
+                            onClick={() =>
+                              setPendingAction({ type: 'reject', recruiter })
+                            }
+                          >
+                            Reject
+                          </Button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
-        )}
 
-        {/* Error State */}
-        {error && (
-          <div className="p-8 text-center text-error font-body-md text-sm">
-            Failed to load pending registrations: {error.message}
-          </div>
-        )}
-
-        {/* Empty State */}
-        {!isLoading && !error && recruiters.length === 0 && (
-          <div className="p-16 text-center text-text-muted font-body-md text-sm">
-            <span className="material-symbols-outlined text-4xl mb-2 text-text-muted">
-              verified
-            </span>
-            <p className="font-semibold text-primary">No pending registrations</p>
-            <p className="text-xs text-text-muted mt-1">
-              All recruiter registration requests have been processed.
-            </p>
-          </div>
-        )}
-
-        {/* List Items */}
-        {!isLoading && !error && recruiters.length > 0 && (
-          <div className="flex flex-col">
+          {/* Mobile Stacked Cards (< 700px) */}
+          <div className="min-[700px]:hidden flex flex-col gap-3">
             {recruiters.map((recruiter) => {
-              const companyName = recruiter.companyName || recruiter.name || 'Company';
+              const companyName =
+                recruiter.companyName || recruiter.name || 'Company';
               const recruiterName = recruiter.name || 'Recruiter';
               const rawWebsite = recruiter.websiteUrl || '';
               const displayUrl = rawWebsite
@@ -159,90 +276,69 @@ export function AdminDashboard() {
                   : `https://${rawWebsite}`
                 : `mailto:${recruiter.email}`;
 
-              const isActionPending =
-                approveMutation.isPending || rejectMutation.isPending;
-
               return (
-                <div
+                <Card
                   key={recruiter._id}
-                  className="grid grid-cols-1 md:grid-cols-12 gap-4 md:gap-6 p-6 border-b border-border-hairline last:border-b-0 items-center hover:bg-surface-bright transition-colors duration-150"
+                  as="article"
+                  padding="md"
+                  className="flex flex-col gap-3"
                 >
-                  {/* Company */}
-                  <div className="col-span-1 md:col-span-3">
-                    <span className="md:hidden font-label-mono text-xs text-on-surface-variant block mb-1 uppercase tracking-wider">
-                      Company
-                    </span>
-                    <span className="font-headline-md text-base md:text-lg text-primary font-bold">
-                      {companyName}
-                    </span>
-                  </div>
-
-                  {/* Recruiter */}
-                  <div className="col-span-1 md:col-span-3">
-                    <span className="md:hidden font-label-mono text-xs text-on-surface-variant block mb-1 uppercase tracking-wider">
-                      Recruiter
-                    </span>
-                    <span className="font-body-lg text-sm text-primary">
-                      {recruiterName}
-                    </span>
-                    <span className="text-xs text-text-muted block mt-0.5">
-                      {recruiter.email}
-                    </span>
-                  </div>
-
-                  {/* Website */}
-                  <div className="col-span-1 md:col-span-3">
-                    <span className="md:hidden font-label-mono text-xs text-on-surface-variant block mb-1 uppercase tracking-wider">
-                      Website
-                    </span>
-                    <a
-                      href={href}
-                      target={rawWebsite ? '_blank' : undefined}
-                      rel="noreferrer"
-                      className="font-label-mono text-xs text-text-muted hover:text-primary transition-colors underline truncate block max-w-[220px]"
-                    >
-                      {displayUrl}
-                    </a>
-                  </div>
-
-                  {/* Date */}
-                  <div className="col-span-1 md:col-span-1">
-                    <span className="md:hidden font-label-mono text-xs text-on-surface-variant block mb-1 uppercase tracking-wider">
-                      Date
-                    </span>
-                    <span className="font-label-mono text-xs text-on-surface-variant">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <h2 className="font-display font-extrabold text-[20px] tracking-[-0.02em] text-[#121212]">
+                        {companyName}
+                      </h2>
+                      <p className="font-body text-[14px] text-[#595959]">
+                        {recruiterName}
+                      </p>
+                    </div>
+                    <span className="font-mono text-xs text-[#595959] shrink-0">
                       {formatDate(recruiter.createdAt)}
                     </span>
                   </div>
 
-                  {/* Actions */}
-                  <div className="col-span-1 md:col-span-2 flex flex-row justify-start md:justify-end gap-3 mt-4 md:mt-0">
-                    <button
-                      type="button"
-                      disabled={isActionPending}
-                      onClick={() => setPendingAction({ type: 'reject', recruiter })}
-                      className="bg-transparent border border-border-hairline text-primary font-label-mono text-xs px-4 py-2 hover:border-error hover:text-error disabled:opacity-50 transition-colors duration-200 w-full md:w-auto text-center uppercase font-bold cursor-pointer"
+                  <div className="flex flex-col gap-1 text-xs font-mono text-[#595959]">
+                    {recruiter.email && <span>{recruiter.email}</span>}
+                    <a
+                      href={href}
+                      target={rawWebsite ? '_blank' : undefined}
+                      rel="noreferrer"
+                      className="inline-flex items-center min-h-[44px] text-[#0041c9] hover:text-[#121212] underline truncate"
                     >
-                      Reject
-                    </button>
+                      {displayUrl}
+                      {rawWebsite ? ' ↗' : ''}
+                    </a>
+                  </div>
 
-                    <button
-                      type="button"
+                  <div className="flex flex-wrap gap-2 pt-2 border-t border-[#e5e5e5]">
+                    <Button
                       disabled={isActionPending}
-                      onClick={() => setPendingAction({ type: 'approve', recruiter })}
-                      className="bg-primary text-on-primary font-label-mono text-xs px-4 py-2 hover:bg-secondary disabled:opacity-50 transition-colors duration-200 w-full md:w-auto text-center uppercase font-bold cursor-pointer"
+                      onClick={() =>
+                        setPendingAction({ type: 'approve', recruiter })
+                      }
+                      className="flex-1"
                     >
                       Approve
-                    </button>
+                    </Button>
+                    <Button
+                      variant="outline"
+                      disabled={isActionPending}
+                      onClick={() =>
+                        setPendingAction({ type: 'reject', recruiter })
+                      }
+                      className="flex-1"
+                    >
+                      Reject
+                    </Button>
                   </div>
-                </div>
+                </Card>
               );
             })}
           </div>
-        )}
-      </div>
+        </>
+      )}
 
-      {/* Accessible ConfirmDialog for Admin Approve / Reject */}
+      {/* Accessible ConfirmDialog for Approve / Reject */}
       <ConfirmDialog
         isOpen={Boolean(pendingAction)}
         onClose={() => setPendingAction(null)}
@@ -255,19 +351,36 @@ export function AdminDashboard() {
           }
           setPendingAction(null);
         }}
-        title={pendingAction?.type === 'approve' ? 'Approve Recruiter Account?' : 'Reject Recruiter Account?'}
+        title={
+          pendingAction?.type === 'approve'
+            ? 'Approve recruiter account?'
+            : 'Reject recruiter account?'
+        }
         description={
           <span>
-            Are you sure you want to {pendingAction?.type === 'approve' ? 'approve' : 'reject'} the recruiter registration for{' '}
-            <strong className="text-primary">{pendingAction?.recruiter?.companyName || pendingAction?.recruiter?.userId?.name || 'this company'}</strong>?
+            Are you sure you want to{' '}
+            {pendingAction?.type === 'approve' ? 'approve' : 'reject'} the
+            recruiter registration for{' '}
+            <strong className="text-[#121212]">
+              {pendingAction?.recruiter?.companyName ||
+                pendingAction?.recruiter?.name ||
+                'this company'}
+            </strong>
+            ?
             {pendingAction?.type === 'approve'
-              ? ' This will grant the recruiter full access to post job openings and review candidate rankings.'
+              ? ' This will grant full access to post job openings and review candidate rankings.'
               : ' This will reject the account and prevent them from posting openings.'}
           </span>
         }
-        confirmText={pendingAction?.type === 'approve' ? 'Approve Account' : 'Reject Account'}
-        confirmVariant={pendingAction?.type === 'approve' ? 'primary' : 'danger'}
-        isLoading={approveMutation.isPending || rejectMutation.isPending}
+        confirmText={
+          pendingAction?.type === 'approve'
+            ? 'Approve account'
+            : 'Reject account'
+        }
+        confirmVariant={
+          pendingAction?.type === 'approve' ? 'primary' : 'danger'
+        }
+        isLoading={isActionPending}
       />
     </div>
   );

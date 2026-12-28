@@ -1,16 +1,57 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { studentService } from '../../services/studentService';
+import { openingService } from '../../services/openingService';
+import { MatchTile } from '../../components/common/MatchTile';
+import { Card } from '../../components/common/Card';
+import { Button } from '../../components/common/Button';
+import { EmptyState } from '../../components/common/EmptyState';
+import { Skeleton } from '../../components/common/Skeleton';
+
+const CloseIcon = () => (
+  <svg width="11" height="11" viewBox="0 0 12 12" aria-hidden="true" className="shrink-0">
+    <path
+      d="M2.5 2.5l7 7M9.5 2.5l-7 7"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+    />
+  </svg>
+);
+
+const CheckIcon = () => (
+  <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" className="shrink-0">
+    <path
+      d="M2.5 7.3l3 3 6-6.3"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </svg>
+);
 
 export function StudentProfile() {
   const queryClient = useQueryClient();
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, error, refetch } = useQuery({
     queryKey: ['myStudentProfile'],
     queryFn: studentService.getMyProfile,
   });
 
+  // Real top opening breakdown from server (used only if real server data exists)
+  const { data: recsData } = useQuery({
+    queryKey: ['recommendedOpenings'],
+    queryFn: openingService.getRecommendations,
+  });
+
   const student = data?.student;
+  const topRecommendation = (recsData?.recommendations || []).find(
+    (r) => typeof r.matchScore === 'number' && r.matchBreakdown
+  );
 
   // Form states with fallback to loaded student values
   const [githubUsername, setGithubUsername] = useState(null);
@@ -22,21 +63,16 @@ export function StudentProfile() {
 
   const currentGithub = githubUsername ?? student?.githubUsername ?? '';
   const currentSkills = skills ?? (Array.isArray(student?.skills) ? student.skills : []);
-  const currentInterests = interests ?? (Array.isArray(student?.interests) ? student.interests : []);
+  const currentInterests =
+    interests ?? (Array.isArray(student?.interests) ? student.interests : []);
   const currentAvailability = availability ?? student?.availability ?? 'Full-time';
   const currentLinkedin = linkedinUrl ?? student?.linkedinUrl ?? '';
   const currentPortfolio = portfolioUrl ?? student?.portfolioUrl ?? '';
 
-  // Local input helpers for adding tags
   const [newSkill, setNewSkill] = useState('');
-  const [isAddingSkill, setIsAddingSkill] = useState(false);
   const [newInterest, setNewInterest] = useState('');
-  const [isAddingInterest, setIsAddingInterest] = useState(false);
-
-  // Status feedback
   const [feedback, setFeedback] = useState(null);
 
-  // Sync GitHub Mutation
   const syncGithubMutation = useMutation({
     mutationFn: (username) => studentService.syncGithub(username),
     onSuccess: (res) => {
@@ -50,12 +86,13 @@ export function StudentProfile() {
     onError: (err) => {
       setFeedback({
         type: 'error',
-        message: err.response?.data?.message || 'Failed to fetch GitHub data. Check username.',
+        message:
+          err.response?.data?.message ||
+          'Failed to fetch GitHub data. Check username.',
       });
     },
   });
 
-  // Save Profile Mutation
   const saveProfileMutation = useMutation({
     mutationFn: (payload) => studentService.updateProfile(payload),
     onSuccess: () => {
@@ -76,7 +113,10 @@ export function StudentProfile() {
 
   const handleFetchGithub = () => {
     if (!currentGithub.trim()) {
-      setFeedback({ type: 'error', message: 'Please enter a GitHub username first.' });
+      setFeedback({
+        type: 'error',
+        message: 'Please enter a GitHub username first.',
+      });
       return;
     }
     setFeedback(null);
@@ -84,12 +124,11 @@ export function StudentProfile() {
   };
 
   const handleAddSkill = (e) => {
-    e.preventDefault();
+    if (e) e.preventDefault();
     const trimmed = newSkill.trim();
     if (trimmed && !currentSkills.includes(trimmed)) {
       setSkills([...currentSkills, trimmed]);
       setNewSkill('');
-      setIsAddingSkill(false);
     }
   };
 
@@ -98,12 +137,11 @@ export function StudentProfile() {
   };
 
   const handleAddInterest = (e) => {
-    e.preventDefault();
+    if (e) e.preventDefault();
     const trimmed = newInterest.trim();
     if (trimmed && !currentInterests.includes(trimmed)) {
       setInterests([...currentInterests, trimmed]);
       setNewInterest('');
-      setIsAddingInterest(false);
     }
   };
 
@@ -126,370 +164,373 @@ export function StudentProfile() {
   };
 
   const availabilityOptions = ['Full-time', 'Part-time', 'Internship', 'Contract'];
-  const githubStats = student?.githubStats || { contributions: 0, topLanguages: [], repoCount: 0 };
+  const githubStats = student?.githubStats || {
+    contributions: 0,
+    topLanguages: [],
+    repoCount: 0,
+  };
+  const topLanguages = Array.isArray(githubStats.topLanguages)
+    ? githubStats.topLanguages
+    : [];
 
   if (isLoading) {
     return (
-      <div className="py-12 text-center font-label-mono text-xs text-text-muted animate-pulse">
-        Loading profile data...
+      <div className="max-w-[960px] mx-auto px-4 sm:px-8 py-8 flex flex-col gap-6">
+        <Skeleton variant="card" count={3} />
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="max-w-xl mx-auto px-4 sm:px-8 py-12">
+        <EmptyState
+          title="Couldn’t load profile"
+          description={
+            error.response?.data?.message || 'Check your connection and retry.'
+          }
+          actionLabel="Retry"
+          onAction={() => refetch()}
+        />
       </div>
     );
   }
 
   return (
-    <div className="py-6 max-w-[1100px] mx-auto">
-      {/* Feedback Alert */}
-      {feedback && (
-        <div
-          className={`p-4 mb-8 flex items-center justify-between border-l-4 ${
-            feedback.type === 'success'
-              ? 'bg-surface-container text-primary border-primary'
-              : 'bg-error-container text-on-error-container border-error'
-          }`}
-        >
-          <div className="flex items-center gap-2 text-xs font-label-mono">
-            <span className="material-symbols-outlined text-base">
-              {feedback.type === 'success' ? 'check_circle' : 'error'}
-            </span>
-            <span>{feedback.message}</span>
-          </div>
-          <button
-            onClick={() => setFeedback(null)}
-            className="text-text-muted hover:text-primary font-bold text-sm"
+    <div className="max-w-[960px] mx-auto px-4 sm:px-8 py-8">
+      <form onSubmit={handleSaveProfile} className="flex flex-col gap-6">
+        {/* Header matching design-reference/Profile.html */}
+        <header className="flex flex-wrap items-center justify-between gap-4">
+          <h1 className="font-display text-[36px] sm:text-[56px] font-extrabold tracking-[-0.045em] leading-[0.95] text-[#121212]">
+            Your profile
+          </h1>
+          <Button type="submit" disabled={saveProfileMutation.isPending}>
+            {saveProfileMutation.isPending ? 'Saving...' : 'Save changes'}
+          </Button>
+        </header>
+
+        {/* Feedback Alert */}
+        {feedback && (
+          <div
+            role={feedback.type === 'error' ? 'alert' : 'status'}
+            className={`flex items-center justify-between gap-4 px-5 py-3.5 rounded-[24px] border-[1.5px] ${
+              feedback.type === 'success'
+                ? 'bg-white border-[#121212] text-[#121212]'
+                : 'bg-white border-[#ba1a1a] text-[#ba1a1a]'
+            }`}
           >
-            ×
-          </button>
-        </div>
-      )}
+            <span className="inline-flex items-center gap-2 text-[14px] font-medium">
+              {feedback.type === 'success' && <CheckIcon />}
+              <span>{feedback.message}</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => setFeedback(null)}
+              aria-label="Dismiss message"
+              className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] -my-2 -mr-2 rounded-full hover:bg-[#f3f3f3] cursor-pointer"
+            >
+              <CloseIcon />
+            </button>
+          </div>
+        )}
 
-      <form onSubmit={handleSaveProfile} className="flex flex-col gap-12">
-        {/* Section 1: Header & Identity */}
-        <section>
-          <div className="mb-8">
-            <h1 className="font-display-xl text-3xl md:text-5xl font-extrabold text-primary tracking-tighter mb-2">
-              Edit Profile
-            </h1>
-            <p className="font-body-md text-sm text-text-muted">
-              Configure your technical credentials and discovery parameters.
-            </p>
+        {/* Tile panel rendered ONLY when real server match data exists */}
+        {topRecommendation && (
+          <Card
+            tone="dark"
+            padding="lg"
+            className="flex flex-col sm:flex-row items-start sm:items-center gap-6 sm:gap-7"
+          >
+            <MatchTile
+              score={topRecommendation.matchScore}
+              breakdown={topRecommendation.matchBreakdown}
+              size={120}
+              variant="float"
+            />
+            <div className="flex flex-col gap-1.5 min-w-0 flex-1">
+              <span className="font-mono text-xs text-[#aaaaaa]">
+                Top match · {topRecommendation.matchScore}%
+              </span>
+              <h2 className="font-display text-[26px] sm:text-[32px] font-extrabold tracking-[-0.03em] leading-tight text-white">
+                {topRecommendation.title}
+              </h2>
+              <p className="font-body text-[15px] text-[#aaaaaa]">
+                Big block: skills. Small blocks: GitHub languages and availability.
+              </p>
+              <div className="pt-1">
+                <Link
+                  to={`/student/openings/${topRecommendation._id}`}
+                  className="inline-flex items-center min-h-[44px] font-display font-semibold text-[14px] text-[#5b97ff] hover:text-white transition-colors"
+                >
+                  View breakdown →
+                </Link>
+              </div>
+            </div>
+          </Card>
+        )}
+
+        {/* Skills, Interests & Availability Card */}
+        <Card padding="lg" className="flex flex-col gap-5">
+          {/* Skills */}
+          <div className="flex flex-col gap-2.5">
+            <label
+              htmlFor="skill-input"
+              className="font-display font-bold text-[15px] text-[#121212]"
+            >
+              Skills
+            </label>
+            <div className="flex flex-wrap sm:flex-nowrap gap-2.5">
+              <input
+                id="skill-input"
+                type="text"
+                value={newSkill}
+                onChange={(e) => setNewSkill(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handleAddSkill();
+                  }
+                }}
+                placeholder="Add a skill and press Enter"
+                className="tm-input flex-1 min-w-0"
+              />
+              <Button variant="outline" onClick={handleAddSkill}>
+                Add skill
+              </Button>
+            </div>
+            {currentSkills.length > 0 && (
+              <div className="flex flex-wrap gap-2 pt-1">
+                {currentSkills.map((skill) => (
+                    <span
+                      key={skill}
+                      className="inline-flex items-center gap-0.5 pl-4 pr-0.5 rounded-[40px] bg-[#121212] text-white font-mono text-xs min-h-[44px]"
+                    >
+                      <span>{skill}</span>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveSkill(skill)}
+                        aria-label={`Remove skill ${skill}`}
+                        className="inline-flex items-center justify-center w-[44px] h-[44px] rounded-full hover:bg-white/20 transition-colors cursor-pointer"
+                      >
+                        <CloseIcon />
+                      </button>
+                    </span>
+                ))}
+              </div>
+            )}
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-            <div className="flex flex-col gap-1">
-              <label className="font-label-mono text-xs text-text-muted uppercase tracking-wider">
-                Full Name
-              </label>
+          {/* Interests */}
+          <div className="flex flex-col gap-2.5">
+            <label
+              htmlFor="interest-input"
+              className="font-display font-bold text-[15px] text-[#121212]"
+            >
+              Interests
+            </label>
+            <div className="flex flex-wrap sm:flex-nowrap gap-2.5">
               <input
+                id="interest-input"
                 type="text"
-                disabled
-                value={student?.userId?.name || ''}
-                className="w-full bg-surface-container-low border-0 border-b-2 border-border-hairline p-2.5 font-body-md text-sm text-primary opacity-80 cursor-not-allowed outline-none"
+                value={newInterest}
+                onChange={(e) => setNewInterest(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handleAddInterest();
+                  }
+                }}
+                placeholder="Add an interest"
+                className="tm-input flex-1 min-w-0"
               />
+              <Button variant="outline" onClick={handleAddInterest}>
+                Add interest
+              </Button>
             </div>
+            {currentInterests.length > 0 && (
+              <div className="flex flex-wrap gap-2 pt-1">
+                {currentInterests.map((interest) => (
+                  <span
+                    key={interest}
+                    className="inline-flex items-center gap-0.5 pl-4 pr-0.5 rounded-[40px] bg-[#eeeeee] text-[#121212] border border-[#dcdcdc] font-mono text-xs min-h-[44px]"
+                  >
+                    <span>{interest}</span>
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveInterest(interest)}
+                      aria-label={`Remove interest ${interest}`}
+                      className="inline-flex items-center justify-center w-[44px] h-[44px] rounded-full hover:bg-[#dcdcdc] transition-colors cursor-pointer"
+                    >
+                      <CloseIcon />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
 
-            <div className="flex flex-col gap-1">
-              <label className="font-label-mono text-xs text-text-muted uppercase tracking-wider">
-                Email Address
-              </label>
-              <input
-                type="text"
-                disabled
-                value={student?.userId?.email || ''}
-                className="w-full bg-surface-container-low border-0 border-b-2 border-border-hairline p-2.5 font-body-md text-sm text-primary opacity-80 cursor-not-allowed outline-none"
-              />
+          {/* Availability */}
+          <div className="flex flex-col gap-2.5">
+            <span className="font-display font-bold text-[15px] text-[#121212]">
+              Availability
+            </span>
+            <div
+              className="flex flex-wrap gap-2"
+              role="group"
+              aria-label="Availability"
+            >
+              {availabilityOptions.map((opt) => {
+                const isSelected = currentAvailability === opt;
+                return (
+                  <Button
+                    key={opt}
+                    variant={isSelected ? 'primary' : 'outline'}
+                    aria-pressed={isSelected}
+                    onClick={() => setAvailability(opt)}
+                  >
+                    {opt}
+                  </Button>
+                );
+              })}
             </div>
+          </div>
+        </Card>
 
-            <div className="flex flex-col gap-1">
-              <label className="font-label-mono text-xs text-text-muted uppercase tracking-wider">
+        {/* GitHub & Links Card */}
+        <Card padding="lg" className="flex flex-col gap-5">
+          <div className="flex flex-col gap-2">
+            <label
+              htmlFor="github-username"
+              className="font-display font-bold text-[15px] text-[#121212]"
+            >
+              GitHub username
+            </label>
+            <input
+              id="github-username"
+              type="text"
+              value={currentGithub}
+              onChange={(e) => setGithubUsername(e.target.value)}
+              placeholder="octocat"
+              className="tm-input w-full"
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center gap-4">
+            <Button
+              variant="outline"
+              onClick={handleFetchGithub}
+              disabled={syncGithubMutation.isPending}
+            >
+              {syncGithubMutation.isPending ? 'Syncing...' : 'Sync GitHub'}
+            </Button>
+
+            <span className="font-mono text-xs text-[#595959] flex flex-wrap items-center gap-x-2 gap-y-1">
+              <svg
+                width="12"
+                height="12"
+                viewBox="0 0 12 12"
+                aria-hidden="true"
+                className="shrink-0"
+              >
+                <circle
+                  cx="6"
+                  cy="6"
+                  r="4.5"
+                  fill={student?.githubUsername ? '#0055FF' : 'none'}
+                  stroke={student?.githubUsername ? '#0055FF' : '#595959'}
+                  strokeWidth="1.5"
+                />
+              </svg>
+              <span>
+                ( {githubStats.repoCount || 0} ) repos · ({' '}
+                {githubStats.contributions || 0} ) contributions
+                {topLanguages.length > 0
+                  ? ` · ${topLanguages.join(', ')}`
+                  : ' · No languages indexed'}
+              </span>
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-[#e5e5e5]">
+            <div className="flex flex-col gap-1.5">
+              <label
+                htmlFor="linkedin-url"
+                className="font-display font-bold text-[15px] text-[#121212]"
+              >
                 LinkedIn URL
               </label>
               <input
+                id="linkedin-url"
                 type="url"
                 value={currentLinkedin}
                 onChange={(e) => setLinkedinUrl(e.target.value)}
                 placeholder="https://linkedin.com/in/username"
-                className="w-full bg-transparent border-0 border-b-2 border-border-hairline focus:border-primary p-2.5 font-body-md text-sm text-primary outline-none transition-colors"
+                className="tm-input w-full"
               />
             </div>
 
-            <div className="flex flex-col gap-1">
-              <label className="font-label-mono text-xs text-text-muted uppercase tracking-wider">
+            <div className="flex flex-col gap-1.5">
+              <label
+                htmlFor="portfolio-url"
+                className="font-display font-bold text-[15px] text-[#121212]"
+              >
                 Portfolio URL
               </label>
               <input
+                id="portfolio-url"
                 type="url"
                 value={currentPortfolio}
                 onChange={(e) => setPortfolioUrl(e.target.value)}
                 placeholder="https://yourportfolio.dev"
-                className="w-full bg-transparent border-0 border-b-2 border-border-hairline focus:border-primary p-2.5 font-body-md text-sm text-primary outline-none transition-colors"
+                className="tm-input w-full"
               />
             </div>
           </div>
-        </section>
 
-        <hr className="border-t border-border-hairline" />
-
-        {/* Section 2: GitHub Integration */}
-        <section>
-          <h2 className="font-headline-lg text-xl md:text-2xl font-bold text-primary tracking-tight mb-2">
-            GitHub Integration
-          </h2>
-          <p className="font-body-md text-xs text-text-muted mb-6">
-            Sync public repositories to calculate your match score against job openings.
-          </p>
-
-          <div className="flex flex-col md:flex-row gap-4 items-end mb-8">
-            <div className="flex flex-col gap-1 flex-grow w-full">
-              <label className="font-label-mono text-xs text-text-muted uppercase tracking-wider">
-                GitHub Username
+          {/* Read-only Identity */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-[#e5e5e5]">
+            <div className="flex flex-col gap-1.5">
+              <label
+                htmlFor="profile-name"
+                className="font-display font-bold text-[15px] text-[#595959]"
+              >
+                Full name
               </label>
               <input
+                id="profile-name"
                 type="text"
-                value={currentGithub}
-                onChange={(e) => setGithubUsername(e.target.value)}
-                placeholder="e.g. octocat"
-                className="w-full bg-transparent border-0 border-b-2 border-border-hairline focus:border-primary p-2.5 font-label-mono text-sm text-primary outline-none transition-colors"
+                disabled
+                value={student?.userId?.name || ''}
+                className="tm-input w-full bg-[#f3f3f3] text-[#595959] cursor-not-allowed"
               />
             </div>
 
-            <button
-              type="button"
-              onClick={handleFetchGithub}
-              disabled={syncGithubMutation.isPending}
-              className="bg-primary text-on-primary font-label-mono text-xs px-8 py-3.5 hover:bg-match-indicator disabled:opacity-60 transition-colors shrink-0 uppercase tracking-wider font-bold cursor-pointer"
-            >
-              {syncGithubMutation.isPending ? 'Fetching...' : 'Fetch GitHub Data'}
-            </button>
-          </div>
-
-          {/* Cached Stats Card matching stitch_talent_match_student_profile_setup */}
-          <div className="bg-surface-container-lowest border border-border-hairline p-6 md:p-8 flex flex-col md:flex-row gap-6 justify-between items-start md:items-center">
-            <div className="flex flex-col gap-1">
-              <span className="font-label-mono text-xs text-text-muted uppercase">Repositories</span>
-              <span className="font-headline-md text-2xl font-bold text-primary">
-                {githubStats.repoCount || 0}
-              </span>
-            </div>
-
-            <div className="hidden md:block w-px h-10 bg-border-hairline"></div>
-
-            <div className="flex flex-col gap-1">
-              <span className="font-label-mono text-xs text-text-muted uppercase">Contributions</span>
-              <span className="font-headline-md text-2xl font-bold text-primary">
-                {githubStats.contributions || 0}
-              </span>
-            </div>
-
-            <div className="hidden md:block w-px h-10 bg-border-hairline"></div>
-
-            <div className="flex flex-col gap-1">
-              <span className="font-label-mono text-xs text-text-muted uppercase">Top Languages</span>
-              <span className="font-label-mono text-xs text-primary pt-1">
-                {githubStats.topLanguages && githubStats.topLanguages.length > 0
-                  ? githubStats.topLanguages.join(' / ')
-                  : 'None indexed'}
-              </span>
-            </div>
-
-            <div className="hidden md:block w-px h-10 bg-border-hairline"></div>
-
-            <div className="flex flex-col items-start md:items-center">
-              <span className="font-label-mono text-[11px] text-text-muted uppercase mb-1">
-                Status
-              </span>
-              <span
-                className={`material-symbols-outlined text-xl ${
-                  student?.githubUsername ? 'text-match-indicator' : 'text-text-muted'
-                }`}
-                style={{ fontVariationSettings: "'FILL' 1" }}
+            <div className="flex flex-col gap-1.5">
+              <label
+                htmlFor="profile-email"
+                className="font-display font-bold text-[15px] text-[#595959]"
               >
-                {student?.githubUsername ? 'check_circle' : 'pending'}
-              </span>
-            </div>
-          </div>
-        </section>
-
-        <hr className="border-t border-border-hairline" />
-
-        {/* Section 3: Professional Focus (Skills & Interests) */}
-        <section>
-          <h2 className="font-headline-lg text-xl md:text-2xl font-bold text-primary tracking-tight mb-2">
-            Professional Focus
-          </h2>
-          <p className="font-body-md text-xs text-text-muted mb-8">
-            Add tech stack keywords and industry focus areas to match with recruiters.
-          </p>
-
-          <div className="flex flex-col gap-8">
-            {/* Skills */}
-            <div>
-              <label className="font-label-mono text-xs text-text-muted uppercase tracking-wider block mb-3">
-                Skills Stack
+                Email address
               </label>
-              <div className="flex flex-wrap gap-2.5 items-center">
-                {currentSkills.map((skill) => (
-                  <span
-                    key={skill}
-                    className="border border-border-hairline px-3.5 py-1.5 font-label-mono text-xs bg-surface-container-lowest flex items-center gap-2 text-primary"
-                  >
-                    {skill}
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveSkill(skill)}
-                      className="material-symbols-outlined text-[15px] cursor-pointer hover:text-error transition-colors"
-                    >
-                      close
-                    </button>
-                  </span>
-                ))}
-
-                {isAddingSkill ? (
-                  <div className="flex items-center gap-2 border border-primary px-2 py-1 bg-white">
-                    <input
-                      type="text"
-                      autoFocus
-                      value={newSkill}
-                      onChange={(e) => setNewSkill(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') handleAddSkill(e);
-                        if (e.key === 'Escape') setIsAddingSkill(false);
-                      }}
-                      placeholder="e.g. React"
-                      className="font-label-mono text-xs outline-none bg-transparent w-24"
-                    />
-                    <button
-                      type="button"
-                      onClick={handleAddSkill}
-                      className="text-xs font-bold text-primary hover:text-match-indicator"
-                    >
-                      Add
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setIsAddingSkill(false)}
-                      className="text-xs text-text-muted"
-                    >
-                      ✕
-                    </button>
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setIsAddingSkill(true)}
-                    className="border border-border-hairline border-dashed px-3.5 py-1.5 font-label-mono text-xs bg-surface-container-lowest text-text-muted hover:border-primary hover:text-primary transition-colors cursor-pointer"
-                  >
-                    + Add Skill
-                  </button>
-                )}
-              </div>
-            </div>
-
-            {/* Interests */}
-            <div>
-              <label className="font-label-mono text-xs text-text-muted uppercase tracking-wider block mb-3">
-                Interests & Domains
-              </label>
-              <div className="flex flex-wrap gap-2.5 items-center">
-                {currentInterests.map((interest) => (
-                  <span
-                    key={interest}
-                    className="border border-border-hairline px-3.5 py-1.5 font-label-mono text-xs bg-surface-container-lowest flex items-center gap-2 text-primary"
-                  >
-                    {interest}
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveInterest(interest)}
-                      className="material-symbols-outlined text-[15px] cursor-pointer hover:text-error transition-colors"
-                    >
-                      close
-                    </button>
-                  </span>
-                ))}
-
-                {isAddingInterest ? (
-                  <div className="flex items-center gap-2 border border-primary px-2 py-1 bg-white">
-                    <input
-                      type="text"
-                      autoFocus
-                      value={newInterest}
-                      onChange={(e) => setNewInterest(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') handleAddInterest(e);
-                        if (e.key === 'Escape') setIsAddingInterest(false);
-                      }}
-                      placeholder="e.g. FinTech"
-                      className="font-label-mono text-xs outline-none bg-transparent w-24"
-                    />
-                    <button
-                      type="button"
-                      onClick={handleAddInterest}
-                      className="text-xs font-bold text-primary hover:text-match-indicator"
-                    >
-                      Add
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setIsAddingInterest(false)}
-                      className="text-xs text-text-muted"
-                    >
-                      ✕
-                    </button>
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setIsAddingInterest(true)}
-                    className="border border-border-hairline border-dashed px-3.5 py-1.5 font-label-mono text-xs bg-surface-container-lowest text-text-muted hover:border-primary hover:text-primary transition-colors cursor-pointer"
-                  >
-                    + Add Interest
-                  </button>
-                )}
-              </div>
+              <input
+                id="profile-email"
+                type="email"
+                disabled
+                value={student?.userId?.email || ''}
+                className="tm-input w-full bg-[#f3f3f3] text-[#595959] cursor-not-allowed"
+              />
             </div>
           </div>
-        </section>
+        </Card>
 
-        <hr className="border-t border-border-hairline" />
-
-        {/* Section 4: Availability */}
-        <section>
-          <h2 className="font-headline-lg text-xl md:text-2xl font-bold text-primary tracking-tight mb-2">
-            Availability
-          </h2>
-          <p className="font-body-md text-xs text-text-muted mb-6">
-            Select your preferred work engagement type.
-          </p>
-
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-            {availabilityOptions.map((opt) => {
-              const isSelected = currentAvailability === opt;
-              return (
-                <button
-                  type="button"
-                  key={opt}
-                  onClick={() => setAvailability(opt)}
-                  className={`p-4 text-center font-label-mono text-xs uppercase tracking-wider border transition-all cursor-pointer ${
-                    isSelected
-                      ? 'bg-primary text-on-primary border-primary font-bold'
-                      : 'border-border-hairline bg-surface-container-lowest text-text-muted hover:border-primary hover:text-primary'
-                  }`}
-                >
-                  {opt}
-                </button>
-              );
-            })}
-          </div>
-        </section>
-
-        {/* Action Button */}
-        <div className="flex justify-end pt-4">
-          <button
+        <div className="flex justify-end">
+          <Button
             type="submit"
+            size="lg"
             disabled={saveProfileMutation.isPending}
-            className="bg-primary text-on-primary font-label-mono text-xs px-12 py-4 hover:bg-match-indicator disabled:opacity-60 transition-colors uppercase tracking-widest font-bold cursor-pointer"
           >
-            {saveProfileMutation.isPending ? 'Saving Profile...' : 'Save Profile'}
-          </button>
+            {saveProfileMutation.isPending ? 'Saving...' : 'Save changes'}
+          </Button>
         </div>
       </form>
     </div>

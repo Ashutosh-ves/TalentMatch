@@ -2,6 +2,23 @@ import { useState, useEffect } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { openingService } from '../../services/openingService';
+import { Card } from '../../components/common/Card';
+import { Button } from '../../components/common/Button';
+import { Logo } from '../../components/common/Logo';
+import { Skeleton } from '../../components/common/Skeleton';
+import { EmptyState } from '../../components/common/EmptyState';
+
+const CloseIcon = () => (
+  <svg width="11" height="11" viewBox="0 0 12 12" aria-hidden="true" className="shrink-0">
+    <path
+      d="M2.5 2.5l7 7M9.5 2.5l-7 7"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+    />
+  </svg>
+);
 
 export function PostEditOpening() {
   const { id } = useParams();
@@ -19,8 +36,12 @@ export function PostEditOpening() {
   const [fieldErrors, setFieldErrors] = useState({});
   const [serverError, setServerError] = useState(null);
 
-  // If editing, load existing opening
-  const { data: existingData, isLoading: isLoadingExisting } = useQuery({
+  const {
+    data: existingData,
+    isLoading: isLoadingExisting,
+    error: existingError,
+    refetch: refetchExisting,
+  } = useQuery({
     queryKey: ['opening', id],
     queryFn: () => openingService.getOpeningById(id),
     enabled: isEditing,
@@ -37,7 +58,6 @@ export function PostEditOpening() {
     }
   }, [existingData]);
 
-  // Mutation for saving
   const saveMutation = useMutation({
     mutationFn: (payload) => {
       if (isEditing) {
@@ -69,7 +89,7 @@ export function PostEditOpening() {
   });
 
   const handleAddSkill = (e) => {
-    e.preventDefault();
+    if (e) e.preventDefault();
     const trimmed = newSkill.trim();
     if (trimmed && !requiredSkills.includes(trimmed)) {
       setRequiredSkills([...requiredSkills, trimmed]);
@@ -81,8 +101,7 @@ export function PostEditOpening() {
     setRequiredSkills(requiredSkills.filter((s) => s !== skillToRemove));
   };
 
-  const handleSubmit = (e) => {
-    e.preventDefault();
+  const submitWithStatus = (targetStatus) => {
     setServerError(null);
 
     const errors = {};
@@ -93,231 +112,311 @@ export function PostEditOpening() {
     setFieldErrors(errors);
     if (Object.keys(errors).length > 0) return;
 
+    setStatus(targetStatus);
     saveMutation.mutate({
       title: title.trim(),
       description: description.trim(),
       requiredSkills,
       availabilityNeeds,
-      status,
+      status: targetStatus,
     });
+  };
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    submitWithStatus(status);
   };
 
   const availabilityOptions = ['Full-time', 'Part-time', 'Internship', 'Contract'];
 
   if (isEditing && isLoadingExisting) {
     return (
-      <div className="py-16 text-center font-label-mono text-xs text-text-muted animate-pulse">
-        Loading opening data...
+      <div className="max-w-[960px] mx-auto px-4 sm:px-8 py-8">
+        <Skeleton variant="card" count={2} />
+      </div>
+    );
+  }
+
+  if (isEditing && existingError) {
+    return (
+      <div className="max-w-xl mx-auto px-4 sm:px-8 py-12">
+        <EmptyState
+          title="Couldn’t load opening"
+          description={
+            existingError.response?.data?.message ||
+            'Check your connection and retry.'
+          }
+          actionLabel="Retry"
+          onAction={() => refetchExisting()}
+        />
       </div>
     );
   }
 
   return (
-    <div className="flex items-center justify-center py-6 md:py-12">
-      <div className="w-full max-w-3xl bg-surface-container-lowest border border-border-hairline p-8 md:p-12 shadow-[0_10px_30px_rgba(0,0,0,0.03)]">
-        {/* Back Link */}
-        <div className="mb-6">
-          <Link
-            to="/recruiter/dashboard"
-            className="font-label-mono text-xs uppercase tracking-wider text-text-muted hover:text-primary transition-colors flex items-center gap-1.5"
-          >
-            <span className="material-symbols-outlined text-sm">arrow_back</span>
-            Back to Dashboard
-          </Link>
+    <div className="max-w-[960px] mx-auto px-4 sm:px-8 py-8 flex flex-col gap-6">
+      <div>
+        <Link
+          to="/recruiter/dashboard"
+          className="inline-flex items-center gap-1.5 min-h-[44px] font-mono text-xs text-[#595959] hover:text-[#0055ff] transition-colors"
+        >
+          <span aria-hidden="true">←</span>
+          <span>Dashboard</span>
+        </Link>
+      </div>
+
+      <header>
+        <h1 className="font-display text-[36px] sm:text-[56px] font-extrabold tracking-[-0.045em] leading-[0.95] text-[#121212]">
+          {isEditing ? 'Edit opening' : 'Post a job'}
+        </h1>
+      </header>
+
+      {/* Dark Student Preview Card matching design-reference/PostJob.html (no fake score) */}
+      <Card
+        tone="dark"
+        padding="lg"
+        className="flex flex-col sm:flex-row items-start sm:items-center gap-6"
+      >
+        <div className="p-4 rounded-[20px] bg-white/5 border border-white/10 shrink-0">
+          <Logo size={56} showWordmark={false} className="text-white" />
         </div>
-
-        {/* Header matching stitch_talent_match_post_edit_opening */}
-        <div className="mb-10">
-          <h1 className="font-display-xl text-3xl md:text-5xl font-extrabold text-primary tracking-tighter mb-2">
-            {isEditing ? 'Edit Opening' : 'Post New Opening'}
-          </h1>
-          <p className="font-body-md text-sm text-text-muted">
-            Define requirements and stack specifications to match qualified student talent.
-          </p>
+        <div className="flex flex-col gap-2 min-w-0 flex-1">
+          <span className="font-mono text-xs text-[#aaaaaa]">
+            Student preview · {availabilityNeeds}
+          </span>
+          <h2 className="font-display text-[26px] sm:text-[32px] font-extrabold tracking-[-0.03em] leading-tight text-white truncate">
+            {title.trim() || 'Untitled opening'}
+          </h2>
+          {requiredSkills.length > 0 && (
+            <div className="flex flex-wrap gap-1.5 pt-1">
+              {requiredSkills.map((skill) => (
+                <span
+                  key={`preview-${skill}`}
+                  className="px-3 py-1 rounded-[40px] bg-white text-[#121212] font-mono text-xs font-medium"
+                >
+                  {skill}
+                </span>
+              ))}
+            </div>
+          )}
         </div>
+      </Card>
 
-        {/* Server Error Alert */}
-        {serverError && (
-          <div className="flex items-start space-x-3 p-4 bg-error-container text-on-error-container border-l-4 border-error mb-8">
-            <span className="material-symbols-outlined text-error text-xl">error</span>
-            <p className="font-body-md text-xs text-error mt-0.5">{serverError}</p>
-          </div>
-        )}
+      {/* Server Error Alert */}
+      {serverError && (
+        <div
+          role="alert"
+          className="px-5 py-3.5 rounded-[24px] bg-white border-[1.5px] border-[#ba1a1a] text-[#ba1a1a] text-[14px] font-medium"
+        >
+          {serverError}
+        </div>
+      )}
 
-        {/* Form */}
-        <form onSubmit={handleSubmit} className="space-y-10" noValidate>
-          {/* Opening Title */}
-          <div>
+      {/* Form Card */}
+      <Card padding="lg">
+        <form onSubmit={handleSubmit} className="flex flex-col gap-5" noValidate>
+          {/* Title */}
+          <div className="flex flex-col gap-1.5">
             <label
-              className="block font-label-mono text-xs text-text-muted uppercase tracking-wider mb-1"
               htmlFor="opening_title"
+              className="font-display font-bold text-[15px] text-[#121212]"
             >
-              Opening Title *
+              Title
             </label>
             <input
               id="opening_title"
               type="text"
               required
+              aria-invalid={Boolean(fieldErrors.title)}
+              aria-describedby={fieldErrors.title ? 'opening-title-error' : undefined}
               value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="e.g., Senior Full Stack Engineer"
-              className={`w-full bg-transparent border-0 border-b-2 ${
-                fieldErrors.title ? 'border-error' : 'border-border-hairline focus:border-primary'
-              } px-0 py-3 font-headline-md text-xl md:text-2xl text-primary placeholder:text-text-muted outline-none transition-colors rounded-none`}
+              onChange={(e) => {
+                setTitle(e.target.value);
+                if (fieldErrors.title) {
+                  setFieldErrors((prev) => ({ ...prev, title: '' }));
+                }
+              }}
+              placeholder="Frontend developer intern"
+              className={`tm-input w-full ${
+                fieldErrors.title ? 'tm-input-error' : ''
+              }`}
             />
             {fieldErrors.title && (
-              <p className="text-xs font-label-mono text-error mt-1">{fieldErrors.title}</p>
+              <p
+                id="opening-title-error"
+                className="font-mono text-xs text-[#ba1a1a]"
+              >
+                {fieldErrors.title}
+              </p>
             )}
           </div>
 
-          {/* Job Description */}
-          <div>
+          {/* Description */}
+          <div className="flex flex-col gap-1.5">
             <label
-              className="block font-label-mono text-xs text-text-muted uppercase tracking-wider mb-2"
               htmlFor="job_description"
+              className="font-display font-bold text-[15px] text-[#121212]"
             >
-              Job Description
+              Description
             </label>
             <textarea
               id="job_description"
               rows={5}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="Detail the core responsibilities, engineering challenges, and impact of this role..."
-              className="w-full bg-transparent border-0 border-b-2 border-border-hairline focus:border-primary px-0 py-3 font-body-md text-base text-primary placeholder:text-text-muted outline-none transition-colors resize-none rounded-none"
+              placeholder="Detail the responsibilities, engineering challenges, and impact of this role..."
+              className="tm-input w-full py-3 resize-y min-h-[120px]"
             />
           </div>
 
           {/* Required Skills */}
-          <div>
-            <label className="block font-label-mono text-xs text-text-muted uppercase tracking-wider mb-3">
-              Required Skills (Tags)
+          <div className="flex flex-col gap-2.5">
+            <label
+              htmlFor="required_skill_input"
+              className="font-display font-bold text-[15px] text-[#121212]"
+            >
+              Required skills
             </label>
-            <div className="border-b-2 border-border-hairline pb-4 flex flex-wrap gap-2.5 items-center focus-within:border-primary transition-colors">
-              {requiredSkills.map((skill) => (
-                <span
-                  key={skill}
-                  className="inline-flex items-center bg-surface-container border border-border-hairline px-3 py-1 gap-2 font-label-mono text-xs text-primary"
-                >
-                  {skill}
-                  <button
-                    type="button"
-                    onClick={() => handleRemoveSkill(skill)}
-                    className="material-symbols-outlined text-[15px] text-text-muted hover:text-error transition-colors"
-                  >
-                    close
-                  </button>
-                </span>
-              ))}
-
-              <div className="flex items-center gap-2 flex-grow min-w-[200px]">
-                <input
-                  type="text"
-                  value={newSkill}
-                  onChange={(e) => setNewSkill(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') handleAddSkill(e);
-                  }}
-                  placeholder="Add a skill and press Enter..."
-                  className="bg-transparent border-none p-0 font-label-mono text-xs text-primary placeholder:text-text-muted outline-none flex-grow"
-                />
-                {newSkill.trim() && (
-                  <button
-                    type="button"
-                    onClick={handleAddSkill}
-                    className="text-xs font-label-mono uppercase text-match-indicator font-bold"
-                  >
-                    + Add
-                  </button>
-                )}
-              </div>
+            <div className="flex flex-wrap sm:flex-nowrap gap-2.5">
+              <input
+                id="required_skill_input"
+                type="text"
+                value={newSkill}
+                onChange={(e) => setNewSkill(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handleAddSkill();
+                  }
+                }}
+                placeholder="Add a skill and press Enter"
+                className="tm-input flex-1 min-w-0"
+              />
+              <Button variant="outline" onClick={handleAddSkill}>
+                Add skill
+              </Button>
             </div>
-            <p className="text-[11px] font-label-mono text-text-muted mt-2">
-              Skills are used by the discovery engine to compute candidate match scores.
+            {requiredSkills.length > 0 && (
+              <div className="flex flex-wrap gap-2 pt-1">
+                {requiredSkills.map((skill) => (
+                  <span
+                    key={skill}
+                    className="inline-flex items-center gap-0.5 pl-4 pr-0.5 rounded-[40px] bg-[#121212] text-white font-mono text-xs min-h-[44px]"
+                  >
+                    <span>{skill}</span>
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveSkill(skill)}
+                      aria-label={`Remove required skill ${skill}`}
+                      className="inline-flex items-center justify-center w-[44px] h-[44px] rounded-full hover:bg-white/20 transition-colors cursor-pointer"
+                    >
+                      <CloseIcon />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
+            <p className="font-mono text-xs text-[#595959]">
+              Used by the server to score candidates (skills 60%, GitHub languages 25%, availability 15%).
             </p>
           </div>
 
-          {/* Availability Needs */}
-          <div>
-            <label className="block font-label-mono text-xs text-text-muted uppercase tracking-wider mb-4">
-              Availability Needs
-            </label>
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+          {/* Availability Needed */}
+          <div className="flex flex-col gap-2.5">
+            <span className="font-display font-bold text-[15px] text-[#121212]">
+              Availability needed
+            </span>
+            <div
+              className="flex flex-wrap gap-2"
+              role="group"
+              aria-label="Availability needed"
+            >
               {availabilityOptions.map((opt) => {
                 const isSelected = availabilityNeeds === opt;
                 return (
-                  <button
-                    type="button"
+                  <Button
                     key={opt}
+                    variant={isSelected ? 'primary' : 'outline'}
+                    aria-pressed={isSelected}
                     onClick={() => setAvailabilityNeeds(opt)}
-                    className={`p-3 text-center font-label-mono text-xs uppercase tracking-wider border transition-all cursor-pointer ${
-                      isSelected
-                        ? 'bg-primary text-on-primary border-primary font-bold'
-                        : 'border-border-hairline bg-surface-container-lowest text-text-muted hover:border-primary hover:text-primary'
-                    }`}
                   >
                     {opt}
-                  </button>
+                  </Button>
                 );
               })}
             </div>
           </div>
 
-          {/* Opening Status */}
-          <div>
-            <label className="block font-label-mono text-xs text-text-muted uppercase tracking-wider mb-3">
-              Publication Status
-            </label>
-            <div className="flex gap-4">
-              <label className="flex items-center gap-2.5 cursor-pointer font-label-mono text-xs text-primary">
+          {/* Publication Status */}
+          <div className="flex flex-col gap-2.5">
+            <span className="font-display font-bold text-[15px] text-[#121212]">
+              Publication status
+            </span>
+            <div className="flex flex-wrap gap-4">
+              <label className="inline-flex items-center gap-2.5 min-h-[44px] font-body text-[15px] text-[#121212] cursor-pointer">
                 <input
                   type="radio"
                   name="status"
                   value="active"
                   checked={status === 'active'}
                   onChange={() => setStatus('active')}
-                  className="text-primary focus:ring-0"
+                  className="w-4 h-4 accent-[#0055ff]"
                 />
-                <span>Active (Discoverable by Students)</span>
+                <span>Active (visible to students)</span>
               </label>
 
-              <label className="flex items-center gap-2.5 cursor-pointer font-label-mono text-xs text-text-muted">
+              <label className="inline-flex items-center gap-2.5 min-h-[44px] font-body text-[15px] text-[#595959] cursor-pointer">
                 <input
                   type="radio"
                   name="status"
                   value="draft"
                   checked={status === 'draft'}
                   onChange={() => setStatus('draft')}
-                  className="text-primary focus:ring-0"
+                  className="w-4 h-4 accent-[#0055ff]"
                 />
-                <span>Draft (Saved privately)</span>
+                <span>Draft (saved privately)</span>
               </label>
             </div>
           </div>
 
-          {/* Actions */}
-          <div className="pt-8 border-t border-border-hairline flex flex-col sm:flex-row gap-4 justify-end">
-            <button
-              type="button"
+          {/* Actions matching design-reference/PostJob.html */}
+          <div className="pt-4 border-t border-[#e5e5e5] flex flex-wrap items-center gap-3">
+            {isEditing ? (
+              <Button type="submit" disabled={saveMutation.isPending}>
+                {saveMutation.isPending ? 'Saving...' : 'Save changes'}
+              </Button>
+            ) : (
+              <>
+                <Button
+                  disabled={saveMutation.isPending}
+                  onClick={() => submitWithStatus('active')}
+                >
+                  {saveMutation.isPending && status === 'active'
+                    ? 'Publishing...'
+                    : 'Publish'}
+                </Button>
+                <Button
+                  variant="outline"
+                  disabled={saveMutation.isPending}
+                  onClick={() => submitWithStatus('draft')}
+                >
+                  {saveMutation.isPending && status === 'draft'
+                    ? 'Saving...'
+                    : 'Save draft'}
+                </Button>
+              </>
+            )}
+
+            <Button
+              variant="ghost"
               onClick={() => navigate('/recruiter/dashboard')}
-              className="px-8 py-4 border border-border-hairline text-primary font-label-mono text-xs uppercase tracking-widest hover:bg-surface-container transition-colors text-center"
+              className="ml-auto"
             >
               Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={saveMutation.isPending}
-              className="px-10 py-4 bg-primary text-on-primary font-label-mono text-xs uppercase tracking-widest hover:bg-match-indicator disabled:opacity-60 transition-colors font-bold cursor-pointer"
-            >
-              {saveMutation.isPending
-                ? 'Saving...'
-                : isEditing
-                ? 'Save Changes'
-                : 'Publish Opening'}
-            </button>
+            </Button>
           </div>
         </form>
-      </div>
+      </Card>
     </div>
   );
 }

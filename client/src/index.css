@@ -1,7 +1,21 @@
 @import "tailwindcss";
 
 @theme {
-  --color-primary: #000000;
+  /* Core Design System Tokens */
+  --color-ink: #121212;
+  --color-night: #0e0e10;
+  --color-ground: #f9f9f9;
+  --color-blue: #0055ff;
+  --color-blue-hover: #0046d6;
+  --color-blue-on-dark: #5b97ff;
+  --color-muted: #595959;
+  --color-muted-dark: #aaaaaa;
+  --color-rule: #dcdcdc;
+  --color-rule-subtle: #e5e5e5;
+  --color-rule-dark: #2c2c32;
+
+  /* Compatibility Aliases for Existing Classes & Tests */
+  --color-primary: #121212;
   --color-on-primary: #ffffff;
   --color-background: #f9f9f9;
   --color-surface: #f9f9f9;
@@ -9,29 +23,247 @@
   --color-surface-container-low: #f3f3f3;
   --color-surface-container-lowest: #ffffff;
   --color-surface-container-high: #e8e8e8;
-  --color-border-hairline: #E5E5E5;
-  --color-match-indicator: #0055FF;
+  --color-border-hairline: #dcdcdc;
+  --color-match-indicator: #0055ff;
   --color-secondary: #0041c9;
-  --color-text-muted: #666666;
+  --color-text-muted: #595959;
   --color-on-surface-variant: #444748;
   --color-outline-variant: #c4c7c7;
   --color-error: #ba1a1a;
   --color-error-container: #ffdad6;
+  --color-on-error: #ffffff;
   --color-on-error-container: #93000a;
-  --color-secondary-container: #0356ff;
+  --color-secondary-container: #0055ff;
 
-  --font-display-xl: 'Hanken Grotesk', sans-serif;
-  --font-headline-lg: 'Hanken Grotesk', sans-serif;
-  --font-headline-md: 'Hanken Grotesk', sans-serif;
-  --font-body-md: 'Inter', sans-serif;
-  --font-body-lg: 'Inter', sans-serif;
-  --font-label-mono: 'JetBrains Mono', monospace;
-  --font-label-sm: 'Inter', sans-serif;
+  /* Radii */
+  --radius-pill: 40px;
+  --radius-card: 24px;
+  --radius-input: 14px;
 
+  /* Typography */
+  --font-display: 'Hanken Grotesk', system-ui, sans-serif;
+  --font-body: 'Inter', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+
+  --font-display-xl: 'Hanken Grotesk', system-ui, sans-serif;
+  --font-headline-lg: 'Hanken Grotesk', system-ui, sans-serif;
+  --font-headline-md: 'Hanken Grotesk', system-ui, sans-serif;
+  --font-body-md: 'Inter', system-ui, sans-serif;
+  --font-body-lg: 'Inter', system-ui, sans-serif;
+  --font-label-mono: 'JetBrains Mono', ui-monospace, monospace;
+  --font-label-sm: 'Inter', system-ui, sans-serif;
+
+  /* Spacing */
   --spacing-margin-mobile: 16px;
   --spacing-margin-desktop: 64px;
   --spacing-gutter: 24px;
   --spacing-section-gap: 80px;
+}
+
+@layer base {
+  html,
+  body {
+    margin: 0;
+    padding: 0;
+    background-color: var(--color-ground);
+    color: var(--color-ink);
+    font-family: var(--font-body);
+    font-size: 15px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: clip;
+  }
+
+  #root {
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow-x: clip;
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    font-weight: 800;
+    letter-spacing: -0.045em;
+    line-height: 1.05;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--color-blue);
+    outline-offset: 3px;
+  }
+}
+
+/* Signature 3-block liquid match tile (Skills 60 / GitHub languages 25 / Availability 15) */
+.tm-tile {
+  display: grid;
+  grid-template-columns: 3fr 2fr;
+  grid-template-rows: 25fr 15fr;
+  gap: 6%;
+  aspect-ratio: 1;
+  flex: none;
+}
+
+.tm-tile-single {
+  display: grid;
+  grid-template-columns: 1fr;
+  grid-template-rows: 1fr;
+  aspect-ratio: 1;
+  flex: none;
+}
+
+.tm-block {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  border-radius: 22% / 14%;
+  background: #26262b;
+  box-shadow: inset 0 0 18px #000000;
+}
+
+.tm-tile .tm-block:first-child {
+  grid-row: span 2;
+}
+
+.tm-tile-single .tm-block {
+  border-radius: 20%;
+}
+
+.tm-block-na {
+  background: repeating-linear-gradient(
+    45deg,
+    #777777 0 2px,
+    transparent 2px 7px
+  ),
+  #26262b;
+  box-shadow: inset 0 0 12px rgba(0, 0, 0, 0.65);
+}
+
+.tm-fill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: block;
+  border-radius: inherit;
+  background:
+    radial-gradient(90% 45% at 30% 6%, #b9d0ff, transparent 55%),
+    linear-gradient(118deg, #0038b8, #0055ff 34%, #5b97ff 47%, #0047da 60%, #00247a);
+  box-shadow:
+    inset 6px 8px 16px rgba(255, 255, 255, 0.4),
+    inset -10px -14px 26px rgba(0, 10, 70, 0.67);
+  transition: height 0.7s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+
+.tm-tile-hero {
+  animation: tm-float 6s ease-in-out infinite;
+  transform: rotate(-4deg);
+}
+
+.tm-tile-hero .tm-block {
+  border-radius: 20% / 14%;
+}
+
+.tm-tile-float {
+  animation: tm-float-soft 6s ease-in-out infinite;
+}
+
+@keyframes tm-float {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-4deg);
+  }
+  50% {
+    transform: translateY(-14px) rotate(-2deg);
+  }
+}
+
+@keyframes tm-float-soft {
+  0%,
+  100% {
+    transform: translateY(0) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-8px) rotate(-2.5deg);
+  }
+}
+
+.tm-marquee {
+  display: flex;
+  gap: 40px;
+  white-space: nowrap;
+  width: max-content;
+  animation: tm-mq 24s linear infinite;
+}
+
+.tm-marquee:hover {
+  animation-play-state: paused;
+}
+
+@keyframes tm-mq {
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tm-tile-hero,
+  .tm-tile-float,
+  .tm-marquee {
+    animation: none !important;
+  }
+
+  .tm-fill {
+    transition: none !important;
+  }
+
+  .animate-pulse {
+    animation: none !important;
+  }
+}
+
+@layer components {
+  .tm-input {
+    min-height: 44px;
+    border-radius: var(--radius-input);
+    border: 1px solid #8c8c8c;
+    background-color: #ffffff;
+    color: var(--color-ink);
+    padding: 0 14px;
+    font-family: var(--font-body);
+    font-size: 15px;
+    transition: border-color 150ms ease;
+  }
+
+  .tm-input:focus {
+    border-color: var(--color-blue);
+    outline: none;
+  }
+
+  .tm-input::placeholder {
+    color: var(--color-muted);
+  }
+
+  .tm-input-error {
+    border-color: var(--color-error);
+  }
+
+  .tm-pill-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-height: 44px;
+    padding: 0 20px;
+    border-radius: var(--radius-pill);
+    font-family: var(--font-display);
+    font-weight: 600;
+    font-size: 14px;
+    transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease, opacity 150ms ease;
+    cursor: pointer;
+  }
 }
 
 @layer utilities {
@@ -39,7 +271,7 @@
     font-family: 'Material Symbols Outlined';
     font-weight: normal;
     font-style: normal;
-    font-size: 24px;
+    font-size: 20px;
     line-height: 1;
     letter-spacing: normal;
     text-transform: none;
@@ -50,19 +282,4 @@
     -webkit-font-feature-settings: 'liga';
     -webkit-font-smoothing: antialiased;
   }
-}
-
-html, body {
-  margin: 0;
-  padding: 0;
-  background-color: #f9f9f9;
-  color: #000000;
-  font-family: 'Inter', sans-serif;
-  -webkit-font-smoothing: antialiased;
-}
-
-#root {
-  min-height: 100vh;
-  display: flex;
-  flex-direction: column;
 }

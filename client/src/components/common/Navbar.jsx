@@ -4,6 +4,31 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../../hooks/useAuth';
 import { getRoleDashboard } from '../../utils/roles';
 import { notificationService } from '../../services/notificationService';
+import { Logo } from './Logo';
+
+const BellIcon = () => (
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
+    <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+  </svg>
+);
+
+const MenuIcon = ({ open }) => (
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+    {open ? (
+      <>
+        <path d="M6 6l12 12" />
+        <path d="M18 6L6 18" />
+      </>
+    ) : (
+      <>
+        <path d="M4 7h16" />
+        <path d="M4 12h16" />
+        <path d="M4 17h16" />
+      </>
+    )}
+  </svg>
+);
 
 export function Navbar() {
   const { isAuthenticated, user, role, logout } = useAuth();
@@ -19,7 +44,6 @@ export function Navbar() {
   const drawerRef = useRef(null);
   const wasMenuOpenRef = useRef(false);
 
-  // Fetch notifications for authenticated users
   const { data: notificationsData } = useQuery({
     queryKey: ['notifications'],
     queryFn: notificationService.getNotifications,
@@ -29,7 +53,6 @@ export function Navbar() {
   const unreadCount = notificationsData?.unreadCount || 0;
   const notificationsList = (notificationsData?.notifications || []).slice(0, 10);
 
-  // Mark single notification read mutation
   const markReadMutation = useMutation({
     mutationFn: (id) => notificationService.markAsRead(id),
     onSuccess: () => {
@@ -37,7 +60,6 @@ export function Navbar() {
     },
   });
 
-  // Mark all read mutation
   const markAllReadMutation = useMutation({
     mutationFn: () => notificationService.markAllAsRead(),
     onSuccess: () => {
@@ -45,12 +67,10 @@ export function Navbar() {
     },
   });
 
-  // Close mobile drawer on route change
   useEffect(() => {
     setMobileMenuOpen(false);
   }, [location.pathname]);
 
-  // Close mobile drawer on resize to desktop (md: 768px+)
   useEffect(() => {
     const handleResize = () => {
       if (window.innerWidth >= 768) {
@@ -61,7 +81,6 @@ export function Navbar() {
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
-  // Prevent background scrolling when mobile drawer is open
   useEffect(() => {
     if (mobileMenuOpen) {
       document.body.style.overflow = 'hidden';
@@ -73,7 +92,6 @@ export function Navbar() {
     };
   }, [mobileMenuOpen]);
 
-  // Focus management: focus first element on open; restore focus to hamburger button on close
   useEffect(() => {
     if (wasMenuOpenRef.current && !mobileMenuOpen) {
       hamburgerBtnRef.current?.focus();
@@ -88,7 +106,6 @@ export function Navbar() {
     }
   }, [mobileMenuOpen]);
 
-  // Keyboard navigation & focus trap for mobile drawer (Esc closes, Tab loops)
   useEffect(() => {
     if (!mobileMenuOpen) return;
 
@@ -124,7 +141,6 @@ export function Navbar() {
     return () => document.removeEventListener('keydown', handleKeyDown);
   }, [mobileMenuOpen]);
 
-  // Outside click and Esc key to close notification bell dropdown
   useEffect(() => {
     if (!dropdownOpen) return;
 
@@ -207,383 +223,308 @@ export function Navbar() {
     return date.toLocaleDateString();
   };
 
-  const navLinkClass = ({ isActive }) =>
-    isActive
-      ? 'text-primary font-bold border-b-2 border-primary pb-1 transition-all duration-150'
-      : 'text-text-muted hover:text-primary transition-colors duration-150 pb-1';
+  const navLinks =
+    role === 'student'
+      ? [
+          { to: '/student/dashboard', label: 'Explore' },
+          { to: '/student/applications', label: 'Applications' },
+          { to: '/chat', label: 'Messages' },
+          { to: '/student/profile', label: 'Profile' },
+        ]
+      : role === 'recruiter'
+      ? [
+          { to: '/recruiter/dashboard', label: 'Dashboard' },
+          { to: '/recruiter/openings/new', label: 'Post job' },
+          { to: '/chat', label: 'Messages' },
+        ]
+      : role === 'admin'
+      ? [{ to: '/admin/dashboard', label: 'Dashboard' }]
+      : [];
 
-  const mobileNavLinkClass = ({ isActive }) =>
-    `flex items-center gap-3 px-3.5 py-2.5 rounded transition-all uppercase tracking-wider text-xs font-label-mono ${
+  const navLinkClass = ({ isActive }) =>
+    `inline-flex items-center min-h-[44px] text-[15px] whitespace-nowrap transition-colors ${
       isActive
-        ? 'bg-primary text-on-primary font-bold shadow-xs'
-        : 'text-text-muted hover:text-primary hover:bg-surface-container'
+        ? 'text-white font-semibold border-b-2 border-white'
+        : 'text-[#d4d4d8] hover:text-white border-b-2 border-transparent'
     }`;
 
+  const mobileNavLinkClass = ({ isActive }) =>
+    `flex items-center min-h-[44px] px-4 rounded-full text-[15px] font-medium transition-colors ${
+      isActive
+        ? 'bg-[#0055ff] text-white font-semibold'
+        : 'text-[#d4d4d8] hover:text-white hover:bg-[#1e1e22]'
+    }`;
+
+  const pillNavLinkClass = ({ isActive }) =>
+    `inline-flex items-center justify-center min-h-[44px] px-2.5 text-[12px] sm:text-[14px] font-medium whitespace-nowrap rounded-full transition-colors ${
+      isActive
+        ? 'bg-white text-[#121212] font-semibold'
+        : 'text-[#d4d4d8] hover:text-white'
+    }`;
+
+  const initial = (user?.name || user?.email || role || 'U')[0].toUpperCase();
+
   return (
-    <header className="w-full top-0 bg-background border-b border-border-hairline sticky z-50">
-      <div className="flex justify-between items-center w-full px-4 sm:px-6 lg:px-16 py-4 md:py-5 max-w-[1440px] mx-auto">
-        {/* Brand Logo */}
-        <div className="flex items-center gap-3 sm:gap-4 lg:gap-8">
-          <Link
-            to={isAuthenticated ? getRoleDashboard(role) : '/'}
-            className="font-display-xl text-xl sm:text-2xl lg:text-3xl font-extrabold tracking-tighter text-primary hover:text-match-indicator transition-colors whitespace-nowrap"
-          >
-            TALENT MATCH
-          </Link>
+    <>
+      <header className="w-full top-0 bg-[#0e0e10] text-white sticky z-50">
+        <div className="flex justify-between items-center w-full px-4 sm:px-8 min-h-[68px] max-w-[1440px] mx-auto gap-4">
+          {/* Left: Brand + Desktop Links */}
+          <div className="flex items-center gap-6 lg:gap-8 min-w-0">
+            <Link
+              to={isAuthenticated ? getRoleDashboard(role) : '/'}
+              className="inline-flex items-center min-h-[44px] text-white hover:text-[#5b97ff] transition-colors shrink-0"
+              aria-label="Talent Match home"
+            >
+              <Logo size={26} wordmarkClassName="text-[21px]" />
+            </Link>
 
-          {/* Role-Specific Navigation Links (Desktop) */}
-          {isAuthenticated && (
-            <nav className="hidden md:flex gap-3 lg:gap-6 items-center font-label-mono text-label-mono text-xs lg:text-sm">
-              {role === 'student' && (
-                <>
-                  <NavLink to="/student/dashboard" className={navLinkClass}>
-                    Explore
+            {isAuthenticated && (
+              <nav aria-label="Main navigation" className="hidden md:flex items-center gap-6 lg:gap-7">
+                {navLinks.map((item) => (
+                  <NavLink key={item.to} to={item.to} className={navLinkClass}>
+                    {item.label}
                   </NavLink>
-                  <NavLink to="/student/applications" className={navLinkClass}>
-                    Applications
-                  </NavLink>
-                  <NavLink to="/student/profile" className={navLinkClass}>
-                    Profile
-                  </NavLink>
-                  <NavLink to="/chat" className={navLinkClass}>
-                    Messages
-                  </NavLink>
-                </>
-              )}
+                ))}
+              </nav>
+            )}
+          </div>
 
-              {role === 'recruiter' && (
-                <>
-                  <NavLink to="/recruiter/dashboard" className={navLinkClass}>
-                    Dashboard
-                  </NavLink>
-                  <NavLink to="/recruiter/openings/new" className={navLinkClass}>
-                    Post Job
-                  </NavLink>
-                  <NavLink to="/chat" className={navLinkClass}>
-                    Messages
-                  </NavLink>
-                </>
-              )}
-
-              {role === 'admin' && (
-                <>
-                  <NavLink to="/admin/dashboard" className={navLinkClass}>
-                    Dashboard
-                  </NavLink>
-                </>
-              )}
-            </nav>
-          )}
-        </div>
-
-        {/* Trailing Actions */}
-        <div className="flex items-center gap-2 sm:gap-3 lg:gap-4 shrink-0">
-          {isAuthenticated ? (
-            <div className="flex items-center gap-2 sm:gap-3">
-              {/* Notification Bell for All Roles (Visible on Mobile & Desktop) */}
-              <div className="relative" ref={bellContainerRef}>
-                <button
-                  type="button"
-                  onClick={() => setDropdownOpen((prev) => !prev)}
-                  aria-expanded={dropdownOpen}
-                  aria-haspopup="true"
-                  aria-label={`Notifications (${unreadCount} unread)`}
-                  className="relative p-2 text-text-muted hover:text-primary transition-colors border border-border-hairline rounded hover:bg-surface-container flex items-center justify-center cursor-pointer"
-                >
-                  <span className="material-symbols-outlined text-xl leading-none">
-                    notifications
-                  </span>
-                  {unreadCount > 0 && (
-                    <span className="absolute -top-1.5 -right-1.5 bg-match-indicator text-white text-[10px] font-label-mono font-bold rounded-full min-w-4 h-4 px-1 flex items-center justify-center border-2 border-background">
-                      {unreadCount > 99 ? '99+' : unreadCount}
-                    </span>
-                  )}
-                </button>
-
-                {/* Dropdown Menu */}
-                {dropdownOpen && (
-                  <div
-                    role="menu"
-                    aria-label="Notifications"
-                    className="absolute right-0 mt-2 w-[calc(100vw-2rem)] max-w-sm sm:w-96 bg-surface-container-lowest border border-border-hairline shadow-2xl z-50 animate-in fade-in slide-in-from-top-2 duration-150"
+          {/* Right: Actions */}
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+            {isAuthenticated ? (
+              <>
+                {/* Notification Bell */}
+                <div className="relative" ref={bellContainerRef}>
+                  <button
+                    type="button"
+                    onClick={() => setDropdownOpen((prev) => !prev)}
+                    aria-expanded={dropdownOpen}
+                    aria-haspopup="true"
+                    aria-label={`Notifications (${unreadCount} unread)`}
+                    className="relative inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-full text-white hover:bg-[#1e1e22] transition-colors cursor-pointer"
                   >
-                    {/* Header */}
-                    <div className="flex items-center justify-between p-3.5 border-b border-border-hairline bg-surface-container-low/40">
-                      <div className="flex items-center gap-2">
-                        <h3 className="font-headline-md text-xs font-bold uppercase tracking-wider text-primary">
-                          Notifications
-                        </h3>
-                        {unreadCount > 0 && (
-                          <span className="font-label-mono text-[10px] bg-match-indicator/10 text-match-indicator border border-match-indicator/20 px-1.5 py-0.5 rounded font-bold">
-                            {unreadCount} new
-                          </span>
+                    <BellIcon />
+                    {unreadCount > 0 && (
+                      <span className="absolute top-1.5 right-1.5 bg-[#0055ff] text-white text-[10px] font-label-mono font-bold rounded-full min-w-[18px] h-[18px] px-1 flex items-center justify-center border-2 border-[#0e0e10]">
+                        {unreadCount > 99 ? '99+' : unreadCount}
+                      </span>
+                    )}
+                  </button>
+
+                  {dropdownOpen && (
+                    <div
+                      role="menu"
+                      aria-label="Notifications"
+                      className="absolute right-0 mt-2 w-[calc(100vw-2rem)] max-w-sm sm:w-96 bg-white text-[#121212] border-[1.5px] border-[#dcdcdc] rounded-[24px] shadow-2xl z-50 overflow-hidden"
+                    >
+                      <div className="flex items-center justify-between px-5 py-3.5 border-b border-[#e5e5e5]">
+                        <div className="flex items-center gap-2">
+                          <h3 className="font-display-xl text-[15px] font-bold text-[#121212]">
+                            Notifications
+                          </h3>
+                          {unreadCount > 0 && (
+                            <span className="font-label-mono text-[11px] bg-[#121212] text-white px-2 py-0.5 rounded-full">
+                              {unreadCount} new
+                            </span>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => markAllReadMutation.mutate()}
+                          disabled={unreadCount === 0 || markAllReadMutation.isPending}
+                          className="inline-flex items-center min-h-[44px] px-2 font-label-mono text-xs text-[#0041c9] hover:text-[#121212] disabled:opacity-40 disabled:pointer-events-none underline cursor-pointer"
+                        >
+                          Mark all read
+                        </button>
+                      </div>
+
+                      <div className="max-h-80 overflow-y-auto divide-y divide-[#e5e5e5]">
+                        {notificationsList.length === 0 ? (
+                          <div className="p-6 text-center text-[#595959] font-body-md text-sm">
+                            No notifications yet.
+                          </div>
+                        ) : (
+                          notificationsList.map((item) => (
+                            <button
+                              key={item._id}
+                              type="button"
+                              role="menuitem"
+                              onClick={() => handleNotificationClick(item)}
+                              className={`w-full text-left px-5 py-3.5 hover:bg-[#f3f3f3] transition-colors cursor-pointer flex items-start gap-3 ${
+                                !item.isRead ? 'bg-[#f9f9f9]' : 'bg-white'
+                              }`}
+                            >
+                              <span
+                                className={`w-2.5 h-2.5 rounded-full mt-1.5 shrink-0 ${
+                                  !item.isRead ? 'bg-[#0055ff]' : 'bg-transparent'
+                                }`}
+                                aria-hidden="true"
+                              />
+                              <div className="flex-grow min-w-0">
+                                <p
+                                  className={`font-body-md text-[14px] leading-snug line-clamp-2 ${
+                                    !item.isRead ? 'text-[#121212] font-semibold' : 'text-[#595959]'
+                                  }`}
+                                >
+                                  {item.message}
+                                </p>
+                                <span className="font-label-mono text-[11px] text-[#595959] mt-1 block">
+                                  {formatNotificationTime(item.createdAt)}
+                                </span>
+                              </div>
+                            </button>
+                          ))
                         )}
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => markAllReadMutation.mutate()}
-                        disabled={unreadCount === 0 || markAllReadMutation.isPending}
-                        className="font-label-mono text-[11px] text-text-muted hover:text-primary disabled:opacity-40 disabled:pointer-events-none uppercase tracking-wider underline cursor-pointer"
-                      >
-                        Mark all read
-                      </button>
                     </div>
+                  )}
+                </div>
 
-                    {/* List */}
-                    <div className="max-h-80 overflow-y-auto divide-y divide-border-hairline">
-                      {notificationsList.length === 0 ? (
-                        <div className="p-6 text-center text-text-muted font-label-mono text-xs">
-                          No notifications yet.
-                        </div>
-                      ) : (
-                        notificationsList.map((item) => (
-                          <div
-                            key={item._id}
-                            role="menuitem"
-                            onClick={() => handleNotificationClick(item)}
-                            className={`p-3.5 hover:bg-surface-container-low transition-colors cursor-pointer flex items-start gap-3 ${
-                              !item.isRead ? 'bg-surface-container-low/40' : ''
-                            }`}
-                          >
-                            <span
-                              className={`w-2 h-2 rounded-full mt-1.5 shrink-0 ${
-                                !item.isRead ? 'bg-match-indicator' : 'bg-transparent'
-                              }`}
-                            />
-                            <div className="flex-grow min-w-0">
-                              <p
-                                className={`font-body-md text-xs leading-snug line-clamp-2 ${
-                                  !item.isRead ? 'text-primary font-semibold' : 'text-text-muted'
-                                }`}
-                              >
-                                {item.message}
-                              </p>
-                              <span className="font-label-mono text-[10px] text-text-muted mt-1 block">
-                                {formatNotificationTime(item.createdAt)}
-                              </span>
-                            </div>
-                          </div>
-                        ))
-                      )}
-                    </div>
-                  </div>
-                )}
-              </div>
+                {/* Avatar badge + Name (Desktop lg+) */}
+                <div className="hidden lg:flex items-center gap-2.5 pl-1">
+                  <span
+                    className="w-8 h-8 rounded-full bg-white text-[#121212] flex items-center justify-center font-label-mono text-xs font-bold shrink-0"
+                    aria-hidden="true"
+                  >
+                    {initial}
+                  </span>
+                  <span className="hidden xl:inline text-[14px] text-[#d4d4d8] max-w-[140px] truncate">
+                    {user?.name || user?.email}
+                  </span>
+                </div>
 
-              {/* Role badge (Desktop: lg+) */}
-              <span className="hidden lg:inline-flex px-2 py-0.5 sm:px-2.5 sm:py-1 text-[10px] sm:text-[11px] font-label-mono font-semibold bg-surface-container border border-border-hairline text-primary uppercase rounded tracking-wider">
-                {role}
-              </span>
-
-              {/* User info (Desktop: xl+) */}
-              <span className="hidden xl:inline font-label-mono text-xs text-text-muted max-w-[150px] truncate">
-                {user?.name || user?.email}
-              </span>
-
-              {/* Avatar circle (Desktop: lg+) */}
-              <div className="hidden lg:flex w-8 h-8 rounded-full border border-border-hairline bg-primary text-on-primary items-center justify-center font-display-xl font-bold text-xs uppercase shrink-0">
-                {(user?.name || user?.email || role || 'U')[0]}
-              </div>
-
-              {/* Sign out button (Desktop: md+) */}
-              <button
-                onClick={handleLogout}
-                className="hidden md:inline-flex font-label-mono text-label-mono text-xs px-2.5 py-1 sm:px-3 sm:py-1.5 border border-border-hairline text-primary hover:bg-black hover:text-white transition-all uppercase tracking-wider whitespace-nowrap cursor-pointer"
-              >
-                Sign Out
-              </button>
-
-              {/* Hamburger Button (Mobile: visible below md) */}
-              <button
-                ref={hamburgerBtnRef}
-                type="button"
-                onClick={() => setMobileMenuOpen((prev) => !prev)}
-                aria-expanded={mobileMenuOpen}
-                aria-controls="mobile-nav-drawer"
-                aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
-                className="md:hidden p-2 text-text-muted hover:text-primary transition-colors border border-border-hairline rounded hover:bg-surface-container flex items-center justify-center cursor-pointer shrink-0"
-              >
-                <span className="material-symbols-outlined text-xl leading-none">
-                  {mobileMenuOpen ? 'close' : 'menu'}
-                </span>
-              </button>
-            </div>
-          ) : (
-            <div className="flex items-center gap-3 sm:gap-4 font-label-mono text-label-mono">
-              <Link
-                to="/login"
-                className="text-on-surface-variant hover:text-match-indicator transition-colors uppercase text-xs tracking-wider"
-              >
-                Login
-              </Link>
-              <Link
-                to="/register"
-                className="px-3 py-1.5 sm:px-4 sm:py-2 border border-border-hairline bg-white text-primary hover:bg-black hover:text-white transition-all uppercase text-xs tracking-wider"
-              >
-                Register
-              </Link>
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* Mobile Navigation Drawer & Backdrop (below md) */}
-      {isAuthenticated && mobileMenuOpen && (
-        <div className="md:hidden">
-          {/* Backdrop (Outside click closes) */}
-          <div
-            className="fixed inset-0 bg-black/40 z-40 transition-opacity animate-in fade-in duration-200"
-            onClick={() => setMobileMenuOpen(false)}
-            aria-hidden="true"
-          />
-
-          {/* Drawer Dialog */}
-          <div
-            id="mobile-nav-drawer"
-            ref={drawerRef}
-            role="dialog"
-            aria-modal="true"
-            aria-label="Navigation Menu"
-            className="fixed top-0 right-0 h-full w-[280px] max-w-[85vw] bg-surface-container-lowest border-l border-border-hairline shadow-2xl z-50 flex flex-col justify-between overflow-y-auto animate-in slide-in-from-right duration-200"
-          >
-            {/* Drawer Content */}
-            <div className="flex flex-col">
-              {/* Header */}
-              <div className="flex items-center justify-between p-4 border-b border-border-hairline bg-surface-container-low/40">
-                <span className="font-headline-md text-xs font-bold uppercase tracking-wider text-primary">
-                  Navigation
-                </span>
+                {/* Sign Out (Desktop md+) */}
                 <button
                   type="button"
-                  onClick={() => setMobileMenuOpen(false)}
-                  aria-label="Close navigation menu"
-                  className="p-1.5 text-text-muted hover:text-primary transition-colors rounded hover:bg-surface-container flex items-center justify-center cursor-pointer"
+                  onClick={handleLogout}
+                  className="hidden md:inline-flex tm-pill-btn border-[1.5px] border-white/60 text-white hover:border-white hover:bg-white hover:text-[#121212] px-4 text-[14px]"
                 >
-                  <span className="material-symbols-outlined text-lg leading-none">close</span>
+                  Sign out
                 </button>
+
+                {/* Mobile Hamburger Drawer Toggle (< md) */}
+                <button
+                  ref={hamburgerBtnRef}
+                  type="button"
+                  onClick={() => setMobileMenuOpen((prev) => !prev)}
+                  aria-expanded={mobileMenuOpen}
+                  aria-controls="mobile-nav-drawer"
+                  aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+                  className="md:hidden inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-full border border-white/30 text-white hover:bg-[#1e1e22] transition-colors cursor-pointer shrink-0"
+                >
+                  <MenuIcon open={mobileMenuOpen} />
+                </button>
+              </>
+            ) : (
+              <div className="flex items-center gap-3 sm:gap-4">
+                <Link
+                  to="/login"
+                  className="inline-flex items-center min-h-[44px] px-2 text-[15px] text-white hover:text-[#5b97ff] transition-colors whitespace-nowrap"
+                >
+                  Log in
+                </Link>
+                <Link
+                  to="/register"
+                  className="tm-pill-btn bg-[#0055ff] text-white hover:bg-[#0046d6] px-5 text-[15px] whitespace-nowrap"
+                >
+                  Register
+                </Link>
               </div>
-
-              {/* User Profile Summary */}
-              <div className="p-4 border-b border-border-hairline flex items-center gap-3 bg-surface-container-lowest">
-                <div className="w-10 h-10 rounded-full border border-border-hairline bg-primary text-on-primary flex items-center justify-center font-display-xl font-bold text-sm uppercase shrink-0">
-                  {(user?.name || user?.email || role || 'U')[0]}
-                </div>
-                <div className="min-w-0 flex-grow">
-                  <p className="font-body-md font-semibold text-sm text-primary truncate">
-                    {user?.name || 'Signed In User'}
-                  </p>
-                  <div className="flex items-center gap-2 mt-0.5">
-                    <span className="font-label-mono text-[10px] uppercase font-bold text-primary bg-surface-container border border-border-hairline px-1.5 py-0.5 rounded tracking-wider">
-                      {role}
-                    </span>
-                    <span className="font-label-mono text-[11px] text-text-muted truncate">
-                      {user?.email}
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Role-Specific Nav Links */}
-              <nav className="p-4 flex flex-col gap-1.5 font-label-mono text-xs">
-                {role === 'student' && (
-                  <>
-                    <NavLink
-                      to="/student/dashboard"
-                      onClick={() => setMobileMenuOpen(false)}
-                      className={mobileNavLinkClass}
-                    >
-                      <span className="material-symbols-outlined text-base">explore</span>
-                      Explore
-                    </NavLink>
-                    <NavLink
-                      to="/student/applications"
-                      onClick={() => setMobileMenuOpen(false)}
-                      className={mobileNavLinkClass}
-                    >
-                      <span className="material-symbols-outlined text-base">description</span>
-                      Applications
-                    </NavLink>
-                    <NavLink
-                      to="/student/profile"
-                      onClick={() => setMobileMenuOpen(false)}
-                      className={mobileNavLinkClass}
-                    >
-                      <span className="material-symbols-outlined text-base">person</span>
-                      Profile
-                    </NavLink>
-                    <NavLink
-                      to="/chat"
-                      onClick={() => setMobileMenuOpen(false)}
-                      className={mobileNavLinkClass}
-                    >
-                      <span className="material-symbols-outlined text-base">chat</span>
-                      Messages
-                    </NavLink>
-                  </>
-                )}
-
-                {role === 'recruiter' && (
-                  <>
-                    <NavLink
-                      to="/recruiter/dashboard"
-                      onClick={() => setMobileMenuOpen(false)}
-                      className={mobileNavLinkClass}
-                    >
-                      <span className="material-symbols-outlined text-base">dashboard</span>
-                      Dashboard
-                    </NavLink>
-                    <NavLink
-                      to="/recruiter/openings/new"
-                      onClick={() => setMobileMenuOpen(false)}
-                      className={mobileNavLinkClass}
-                    >
-                      <span className="material-symbols-outlined text-base">add_box</span>
-                      Post Job
-                    </NavLink>
-                    <NavLink
-                      to="/chat"
-                      onClick={() => setMobileMenuOpen(false)}
-                      className={mobileNavLinkClass}
-                    >
-                      <span className="material-symbols-outlined text-base">chat</span>
-                      Messages
-                    </NavLink>
-                  </>
-                )}
-
-                {role === 'admin' && (
-                  <>
-                    <NavLink
-                      to="/admin/dashboard"
-                      onClick={() => setMobileMenuOpen(false)}
-                      className={mobileNavLinkClass}
-                    >
-                      <span className="material-symbols-outlined text-base">admin_panel_settings</span>
-                      Dashboard
-                    </NavLink>
-                  </>
-                )}
-              </nav>
-            </div>
-
-            {/* Bottom Footer with Sign Out */}
-            <div className="p-4 border-t border-border-hairline bg-surface-container-low/30">
-              <button
-                type="button"
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  handleLogout();
-                }}
-                className="w-full flex items-center justify-center gap-2 font-label-mono text-xs px-4 py-2.5 border border-border-hairline text-primary hover:bg-black hover:text-white transition-all uppercase tracking-wider cursor-pointer font-semibold"
-              >
-                <span className="material-symbols-outlined text-sm">logout</span>
-                Sign Out
-              </button>
-            </div>
+            )}
           </div>
         </div>
+
+        {/* Mobile Slide-Over Drawer (< md) */}
+        {isAuthenticated && mobileMenuOpen && (
+          <div className="md:hidden">
+            <div
+              className="fixed inset-0 bg-black/60 z-40"
+              onClick={() => setMobileMenuOpen(false)}
+              aria-hidden="true"
+            />
+
+            <div
+              id="mobile-nav-drawer"
+              ref={drawerRef}
+              role="dialog"
+              aria-modal="true"
+              aria-label="Navigation Menu"
+              className="fixed top-0 right-0 h-full w-[288px] max-w-[85vw] bg-[#0e0e10] text-white shadow-2xl z-50 flex flex-col justify-between overflow-y-auto"
+            >
+              <div className="flex flex-col">
+                <div className="flex items-center justify-between px-5 py-4 border-b border-[#26262b]">
+                  <Logo size={24} wordmarkClassName="text-[19px]" />
+                  <button
+                    type="button"
+                    onClick={() => setMobileMenuOpen(false)}
+                    aria-label="Close navigation menu"
+                    className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-full text-white hover:bg-[#1e1e22] transition-colors cursor-pointer"
+                  >
+                    <MenuIcon open={true} />
+                  </button>
+                </div>
+
+                {/* User Summary */}
+                <div className="px-5 py-4 border-b border-[#26262b] flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-full bg-white text-[#121212] flex items-center justify-center font-label-mono font-bold text-sm shrink-0">
+                    {initial}
+                  </div>
+                  <div className="min-w-0 flex-grow">
+                    <p className="font-display-xl font-bold text-[15px] text-white truncate">
+                      {user?.name || 'Signed In User'}
+                    </p>
+                    <p className="font-label-mono text-xs text-[#aaaaaa] truncate capitalize">
+                      {role} · {user?.email}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Navigation Links */}
+                <nav aria-label="Mobile drawer navigation" className="p-4 flex flex-col gap-1.5">
+                  {navLinks.map((item) => (
+                    <NavLink
+                      key={item.to}
+                      to={item.to}
+                      onClick={() => setMobileMenuOpen(false)}
+                      className={mobileNavLinkClass}
+                    >
+                      {item.label}
+                    </NavLink>
+                  ))}
+                </nav>
+              </div>
+
+              <div className="p-4 border-t border-[#26262b]">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    handleLogout();
+                  }}
+                  className="tm-pill-btn w-full border-[1.5px] border-white text-white hover:bg-white hover:text-[#121212]"
+                >
+                  Sign out
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </header>
+
+      {/* Mobile Floating Pill Bottom Navigation (< md, authenticated, hidden while drawer is open) */}
+      {isAuthenticated && !mobileMenuOpen && navLinks.length > 1 && (
+        <nav
+          aria-label="Quick navigation"
+          className="md:hidden fixed bottom-3 left-3 right-3 z-40 bg-[#0e0e10] text-white rounded-full px-2 py-2 flex items-center justify-around shadow-xl border border-white/10"
+        >
+          {navLinks.map((item) => (
+            <NavLink key={`bottom-${item.to}`} to={item.to} className={pillNavLinkClass}>
+              {item.label}
+            </NavLink>
+          ))}
+        </nav>
       )}
-    </header>
+    </>
   );
 }
 
