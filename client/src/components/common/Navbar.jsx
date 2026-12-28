@@ -515,7 +515,7 @@ export function Navbar() {
       {isAuthenticated && !mobileMenuOpen && navLinks.length > 1 && (
         <nav
           aria-label="Quick navigation"
-          className="md:hidden fixed bottom-3 left-3 right-3 z-40 bg-[#0e0e10] text-white rounded-full px-2 py-2 flex items-center justify-around shadow-xl border border-white/10"
+          className="md:hidden fixed bottom-[calc(0.75rem+env(safe-area-inset-bottom))] left-3 right-3 z-40 bg-[#0e0e10] text-white rounded-full px-2 py-2 flex items-center justify-around shadow-xl border border-white/10"
         >
           {navLinks.map((item) => (
             <NavLink key={`bottom-${item.to}`} to={item.to} className={pillNavLinkClass}>

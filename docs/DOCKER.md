@@ -77,19 +77,29 @@ docker compose logs -f
 
 ## 4. Seeding the Database
 
-The Talent Match seeder contains a safeguard that prevents accidental data modification in production environments (`refuse to run if NODE_ENV=production`). Because the Compose server runs with `NODE_ENV=production`, execute the one-off seeder container with `NODE_ENV=development`:
+The Talent Match seeder contains a safeguard that prevents accidental data modification in production environments (`refuse to run if NODE_ENV=production`). Because the Compose server runs with `NODE_ENV=production`, execute the one-off seeder container with `NODE_ENV=development`. Seeding uses fixed snapshots from `server/scripts/seedData.js` (no network calls or `GITHUB_TOKEN` required).
 
-### Standard Seed (Accounts, Roles, Openings)
+### Standard Seed (Accounts, Profiles, Openings)
 
 ```bash
 docker compose run --rm -e NODE_ENV=development server npm run seed
 ```
 
-### Demo Seed (Includes Sample Applications, Matches, and Chat History)
+### Demo Seed (Includes Sample Applications, Messages, and Notifications)
 
 ```bash
-docker compose run --rm -e NODE_ENV=development server npm run seed:demo
+docker compose run --rm -e NODE_ENV=development server npm run seed:demo                              # add or restore the demo data
+docker compose run --rm -e NODE_ENV=development server npm run seed:demo -- --reset --db=<db-name>    # wipe the app collections, then seed
 ```
+
+When running directly inside `server/` outside Docker:
+
+```bash
+npm run seed:demo                              # add or restore the demo data
+npm run seed:demo -- --reset --db=<db-name>    # wipe the app collections, then seed
+```
+
+> There is one MongoDB cluster for this project, so `--reset` deletes everything in its app collections, including accounts created by hand or by Postman runs. It requires `--db=<db-name>` to match the connected database name before deleting anything.
 
 ---
 

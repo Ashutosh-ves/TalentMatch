@@ -524,10 +524,12 @@ The client works with defaults (it proxies `/api` and `/socket.io` to port 5000 
 ### 4. Seed demo data
 ```bash
 cd server
-npm run seed        # users, profiles, openings
-npm run seed:demo   # the above, plus sample applications, chat and notifications
+npm run seed:demo                              # add or restore the demo data
+npm run seed:demo -- --reset --db=<db-name>    # wipe the app collections, then seed
 ```
-The seed fetches the real GitHub stats of the demo students, so keep `GITHUB_TOKEN` set.
+Run `npm run seed` for core data only (accounts, profiles, and openings). Seeding uses fixed snapshots from `server/scripts/seedData.js` (no live GitHub requests and no `GITHUB_TOKEN` required).
+
+> There is one MongoDB cluster for this project, so `--reset` deletes everything in its app collections, including accounts created by hand or by Postman runs. It requires `--db=<db-name>` to match the connected database name before deleting anything.
 
 ### 5. Run
 ```bash
@@ -557,8 +559,8 @@ Open **http://localhost:5173** and use `localhost`, not `127.0.0.1`, because COR
 |---|---|---|
 | `server` | `npm run dev` | API with auto-reload (nodemon) |
 | `server` | `npm start` | API in plain Node (production) |
-| `server` | `npm run seed` | Idempotent dev seed |
-| `server` | `npm run seed:demo` | Seed plus demo applications, chat and notifications |
+| `server` | `npm run seed` | Idempotent core seed (users, profiles, openings) |
+| `server` | `npm run seed:demo` | Add or restore demo data (applications, chat, notifications) |
 | `client` | `npm run dev` | Vite dev server with HMR |
 | `client` | `npm run build` | Production bundle in `client/dist` |
 | `client` | `npm run lint` | oxlint |

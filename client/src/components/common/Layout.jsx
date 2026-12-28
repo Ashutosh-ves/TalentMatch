@@ -8,9 +8,13 @@ export function Layout({ children }) {
   const hasBottomNav = isAuthenticated && role !== 'admin';
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#f9f9f9] text-[#121212]">
+    <div
+      className={`min-h-screen flex flex-col bg-[#f9f9f9] text-[#121212] ${
+        hasBottomNav ? 'pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:pb-0' : ''
+      }`}
+    >
       <Navbar />
-      <main className={`flex-grow w-full ${hasBottomNav ? 'pb-20 md:pb-0' : ''}`}>
+      <main className="flex-grow w-full">
         {children ? children : <Outlet />}
       </main>
       <Footer />

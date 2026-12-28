@@ -7,27 +7,27 @@
     "hasOverflow": false,
     "overflowDelta": 0,
     "file": "landing-375.png",
-    "fileSizeBytes": 34352
+    "fileSizeBytes": 135785
   },
   {
     "page": "landing",
     "targetWidth": 768,
-    "clientWidth": 768,
-    "scrollWidth": 768,
+    "clientWidth": 753,
+    "scrollWidth": 753,
     "hasOverflow": false,
     "overflowDelta": 0,
     "file": "landing-768.png",
-    "fileSizeBytes": 45334
+    "fileSizeBytes": 176644
   },
   {
     "page": "landing",
     "targetWidth": 1440,
-    "clientWidth": 1440,
-    "scrollWidth": 1440,
+    "clientWidth": 1425,
+    "scrollWidth": 1425,
     "hasOverflow": false,
     "overflowDelta": 0,
     "file": "landing-1440.png",
-    "fileSizeBytes": 46957
+    "fileSizeBytes": 247693
   },
   {
     "page": "student-dashboard",
@@ -37,7 +37,7 @@
     "hasOverflow": false,
     "overflowDelta": 0,
     "file": "student-dashboard-375.png",
-    "fileSizeBytes": 35628
+    "fileSizeBytes": 92636
   },
   {
     "page": "student-dashboard",
@@ -47,7 +47,7 @@
     "hasOverflow": false,
     "overflowDelta": 0,
     "file": "student-dashboard-768.png",
-    "fileSizeBytes": 58204
+    "fileSizeBytes": 97599
   },
   {
     "page": "student-dashboard",
@@ -57,7 +57,7 @@
     "hasOverflow": false,
     "overflowDelta": 0,
     "file": "student-dashboard-1440.png",
-    "fileSizeBytes": 107299
+    "fileSizeBytes": 187116
   },
   {
     "page": "opening-candidates",
@@ -67,17 +67,17 @@
     "hasOverflow": false,
     "overflowDelta": 0,
     "file": "opening-candidates-375.png",
-    "fileSizeBytes": 43096
+    "fileSizeBytes": 74569
   },
   {
     "page": "opening-candidates",
     "targetWidth": 768,
-    "clientWidth": 753,
-    "scrollWidth": 753,
+    "clientWidth": 768,
+    "scrollWidth": 768,
     "hasOverflow": false,
     "overflowDelta": 0,
     "file": "opening-candidates-768.png",
-    "fileSizeBytes": 76226
+    "fileSizeBytes": 82313
   },
   {
     "page": "opening-candidates",
@@ -87,7 +87,7 @@
     "hasOverflow": false,
     "overflowDelta": 0,
     "file": "opening-candidates-1440.png",
-    "fileSizeBytes": 79095
+    "fileSizeBytes": 155002
   },
   {
     "page": "admin-dashboard",
@@ -97,26 +97,26 @@
     "hasOverflow": false,
     "overflowDelta": 0,
     "file": "admin-dashboard-375.png",
-    "fileSizeBytes": 46347
+    "fileSizeBytes": 26935
   },
   {
     "page": "admin-dashboard",
     "targetWidth": 768,
-    "clientWidth": 753,
-    "scrollWidth": 753,
+    "clientWidth": 768,
+    "scrollWidth": 768,
     "hasOverflow": false,
     "overflowDelta": 0,
     "file": "admin-dashboard-768.png",
-    "fileSizeBytes": 93698
+    "fileSizeBytes": 36473
   },
   {
     "page": "admin-dashboard",
     "targetWidth": 1440,
-    "clientWidth": 1425,
-    "scrollWidth": 1425,
+    "clientWidth": 1440,
+    "scrollWidth": 1440,
     "hasOverflow": false,
     "overflowDelta": 0,
     "file": "admin-dashboard-1440.png",
-    "fileSizeBytes": 110221
+    "fileSizeBytes": 42801
   }
 ]

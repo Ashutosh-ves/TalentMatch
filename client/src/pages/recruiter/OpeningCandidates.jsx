@@ -440,34 +440,30 @@ export function OpeningCandidates() {
                       </div>
                     </div>
 
-                    {/* Row Actions */}
+                    {/* Row Actions (status shown once via StatusBadge; no disabled duplicate button) */}
                     <div
                       className="flex flex-wrap items-center gap-2 pt-3 border-t border-[#e5e5e5]"
                       onClick={(e) => e.stopPropagation()}
                     >
-                      <Button
-                        variant="primary"
-                        disabled={
-                          candidate.status === 'shortlisted' ||
-                          shortlistMutation.isPending
-                        }
-                        onClick={() => shortlistMutation.mutate(candidate._id)}
-                      >
-                        {candidate.status === 'shortlisted'
-                          ? 'Shortlisted'
-                          : 'Shortlist'}
-                      </Button>
+                      {candidate.status !== 'shortlisted' && (
+                        <Button
+                          variant="primary"
+                          disabled={shortlistMutation.isPending}
+                          onClick={() => shortlistMutation.mutate(candidate._id)}
+                        >
+                          Shortlist
+                        </Button>
+                      )}
 
-                      <Button
-                        variant="outline"
-                        disabled={
-                          candidate.status === 'rejected' ||
-                          rejectMutation.isPending
-                        }
-                        onClick={() => setCandidateToReject(candidate)}
-                      >
-                        {candidate.status === 'rejected' ? 'Rejected' : 'Reject'}
-                      </Button>
+                      {candidate.status !== 'rejected' && (
+                        <Button
+                          variant="outline"
+                          disabled={rejectMutation.isPending}
+                          onClick={() => setCandidateToReject(candidate)}
+                        >
+                          Reject
+                        </Button>
+                      )}
 
                       <Button
                         variant="ghost"
@@ -558,17 +554,16 @@ export function OpeningCandidates() {
                   </Button>
                 )}
 
-                <Button
-                  tone="dark"
-                  variant="outline"
-                  disabled={
-                    selectedCandidate.status === 'rejected' ||
-                    rejectMutation.isPending
-                  }
-                  onClick={() => setCandidateToReject(selectedCandidate)}
-                >
-                  Reject
-                </Button>
+                {selectedCandidate.status !== 'rejected' && (
+                  <Button
+                    tone="dark"
+                    variant="outline"
+                    disabled={rejectMutation.isPending}
+                    onClick={() => setCandidateToReject(selectedCandidate)}
+                  >
+                    Reject
+                  </Button>
+                )}
               </div>
 
               <div className="pt-2 border-t border-[#2c2c32]">

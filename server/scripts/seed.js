@@ -1,7 +1,8 @@
 const path = require('path');
 const dotenv = require('dotenv');
 
-// Load environment variables (server/.env and root .env fallback)
+// Load environment variables (server/.env and root .env fallback).
+// dotenv does not overwrite variables already present in the shell, so CI/Docker MONGODB_URI takes priority.
 dotenv.config({ path: path.join(__dirname, '../.env') });
 dotenv.config({ path: path.join(__dirname, '../../.env') });
 
@@ -17,57 +18,42 @@ const Application = require('../models/Application');
 const Message = require('../models/Message');
 const Notification = require('../models/Notification');
 
-const { fetchGithubUserData } = require('../services/githubService');
 const { computeMatch } = require('../services/matchService');
+const { students, openings, applications } = require('./seedData');
 
-// Profile overrides: edit extraSkills and interests for each student here
-const PROFILE_OVERRIDES = {
-  'ashutosh.m@talentmatch.com': {
-    extraSkills: ['React', 'Node.js', 'Tailwind CSS', 'Django', 'FastAPI'],
-    interests: ['Full-Stack Development', 'Open Source', 'Applied AI'],
+const DAY_MS = 24 * 60 * 60 * 1000;
+const HOUR_MS = 60 * 60 * 1000;
+const MINUTE_MS = 60 * 1000;
+const EMAIL_DOMAIN = 'talentmatch.com';
+
+const ACCOUNTS = {
+  admin: {
+    name: 'System Administrator',
+    email: `admin@${EMAIL_DOMAIN}`,
+    password: 'AdminPassword123!',
+    role: 'admin',
+    status: 'approved',
   },
-  'shivam.m@talentmatch.com': {
-    extraSkills: [], // Edit extra skills here
-    interests: ['Open Source', 'Web Development'], // Edit interests here
+  approvedRecruiter: {
+    name: 'Priya Nair',
+    email: `recruiter.approved@${EMAIL_DOMAIN}`,
+    password: 'RecruiterPassword123!',
+    role: 'recruiter',
+    status: 'approved',
+    companyName: 'Nexus Tech Global',
+    websiteUrl: 'https://nexustech.io',
   },
-  'shivam.k@talentmatch.com': {
-    extraSkills: [], // Edit extra skills here
-    interests: ['Open Source', 'Web Development'], // Edit interests here
+  pendingRecruiter: {
+    name: 'Rohan Mehta',
+    email: `recruiter.pending@${EMAIL_DOMAIN}`,
+    password: 'RecruiterPassword123!',
+    role: 'recruiter',
+    status: 'pending',
+    companyName: 'Apex Innovations',
+    websiteUrl: 'https://apexinnovations.dev',
   },
-  'maanas.c@talentmatch.com': {
-    extraSkills: [], // Edit extra skills here
-    interests: ['Open Source', 'Web Development'], // Edit interests here
-  },
-  'swayam.m@talentmatch.com': {
-    extraSkills: [], // Edit extra skills here
-    interests: ['Open Source', 'Web Development'], // Edit interests here
-  },
+  studentPassword: 'StudentPassword123!',
 };
-
-// Demo applications mapping (seeded when running with --demo)
-const DEMO_APPLICATIONS = [
-  {
-    studentEmail: 'ashutosh.m@talentmatch.com',
-    openingTitle: 'Frontend Developer Intern',
-    status: 'shortlisted',
-  },
-  {
-    studentEmail: 'shivam.m@talentmatch.com',
-    openingTitle: 'Backend Developer Intern',
-    status: 'accepted',
-  },
-  {
-    studentEmail: 'swayam.m@talentmatch.com',
-    openingTitle: 'Frontend Developer Intern',
-    status: 'rejected',
-  },
-  {
-    studentEmail: 'maanas.c@talentmatch.com',
-    openingTitle: 'Backend Developer Intern',
-    status: 'applied',
-  },
-  // Shivam K gets no application, so he can apply live during the demo
-];
 
 async function seed() {
   // Refuse to run in production
@@ -76,346 +62,225 @@ async function seed() {
     process.exit(1);
   }
 
-  const isDemo = process.argv.includes('--demo');
+  const args = process.argv.slice(2);
+  const isDemo = args.includes('--demo');
+  const isReset = args.includes('--reset');
+  const dbArg = args.find((arg) => arg.startsWith('--db='));
+  const requestedDb = dbArg ? dbArg.slice('--db='.length) : null;
+
   console.log(`\n=============================================================`);
-  console.log(`         STARTING DATABASE SEEDING (Mode: ${isDemo ? 'DEMO' : 'STANDARD'})        `);
+  console.log(`   STARTING DATABASE SEEDING (Mode: ${isDemo ? 'DEMO' : 'STANDARD'}${isReset ? ' + RESET' : ''})`);
   console.log(`=============================================================`);
 
   await connectDB();
 
-  // Helper for idempotent upsert of Users
+  const connectedDb = mongoose.connection.name;
+  console.log(`Connected database: ${connectedDb}`);
+
+  const now = Date.now();
+
   async function upsertUser({ name, email, password, role, status }) {
+    const normalizedEmail = email.toLowerCase();
     const passwordHash = await bcrypt.hash(password, 10);
-    const user = await User.findOneAndUpdate(
-      { email: email.toLowerCase() },
+    return User.findOneAndUpdate(
+      { email: normalizedEmail },
       {
         $set: {
           name,
-          email: email.toLowerCase(),
+          email: normalizedEmail,
           passwordHash,
           role,
           status,
         },
         $setOnInsert: {
-          createdAt: new Date(),
+          createdAt: new Date(now),
         },
       },
       { upsert: true, returnDocument: 'after', runValidators: true }
     );
-    return user;
   }
 
   try {
     // -------------------------------------------------------------
-    // 1. CLEAN UP LEGACY FAKE DATA (IDEMPOTENT)
+    // 0. OPTIONAL RESET (REQUIRES MATCHING --db=<name>)
     // -------------------------------------------------------------
-    console.log('\n[1/5] Cleaning up legacy fake test data (student.alex, student.devin, old openings)...');
-
-    const legacyEmails = ['student.alex@talentmatch.com', 'student.devin@talentmatch.com'];
-    const legacyUsers = await User.find({
-      $or: [
-        { email: { $in: legacyEmails } },
-        { name: { $in: ['Alex Rivera', 'Devin Vance'] } },
-      ],
-    });
-    const legacyUserIds = legacyUsers.map((u) => u._id);
-
-    if (legacyUserIds.length > 0) {
-      const legacyApps = await Application.find({ studentId: { $in: legacyUserIds } });
-      const legacyAppIds = legacyApps.map((a) => a._id);
-
-      await Message.deleteMany({
-        $or: [
-          { applicationId: { $in: legacyAppIds } },
-          { senderId: { $in: legacyUserIds } },
-        ],
-      });
-      await Notification.deleteMany({
-        $or: [
-          { userId: { $in: legacyUserIds } },
-          { applicationId: { $in: legacyAppIds } },
-        ],
-      });
-      await Application.deleteMany({ studentId: { $in: legacyUserIds } });
-      await Student.deleteMany({ userId: { $in: legacyUserIds } });
-      await User.deleteMany({ _id: { $in: legacyUserIds } });
-      console.log(`  ✓ Removed ${legacyUserIds.length} legacy student users and all related docs.`);
-    } else {
-      console.log('  ✓ No legacy student users found to clean up.');
-    }
-
-    // Also clean up any lingering notifications/messages referencing Alex Rivera or Devin Vance
-    await Notification.deleteMany({
-      message: { $regex: /Alex Rivera|Devin Vance/i },
-    });
-    await Message.deleteMany({
-      text: { $regex: /Alex Rivera|Devin Vance/i },
-    });
-
-    // Clean up old openings if with outdated titles
-    const existingApprovedUser = await User.findOne({ email: 'recruiter.approved@talentmatch.com' });
-    if (existingApprovedUser) {
-      const obsoleteOpenings = await Opening.find({
-        recruiterId: existingApprovedUser._id,
-        title: { $in: ['Senior Frontend Engineer', 'Cloud Backend Architect'] },
-      });
-      const obsoleteOpeningIds = obsoleteOpenings.map((o) => o._id);
-
-      if (obsoleteOpeningIds.length > 0) {
-        const obsoleteApps = await Application.find({ openingId: { $in: obsoleteOpeningIds } });
-        const obsoleteAppIds = obsoleteApps.map((a) => a._id);
-
-        await Message.deleteMany({ applicationId: { $in: obsoleteAppIds } });
-        await Notification.deleteMany({
-          $or: [
-            { openingId: { $in: obsoleteOpeningIds } },
-            { applicationId: { $in: obsoleteAppIds } },
-          ],
-        });
-        await Application.deleteMany({ openingId: { $in: obsoleteOpeningIds } });
-        await Opening.deleteMany({ _id: { $in: obsoleteOpeningIds } });
-        console.log(`  ✓ Removed ${obsoleteOpeningIds.length} obsolete openings and all related docs.`);
-      } else {
-        console.log('  ✓ No obsolete openings found.');
+    if (isReset) {
+      if (!requestedDb || requestedDb !== connectedDb) {
+        console.error(
+          `ERROR: --reset requires --db=${connectedDb} to confirm the target database (received: ${requestedDb ? `--db=${requestedDb}` : 'missing'}). No data was deleted.`
+        );
+        process.exitCode = 1;
+        return;
       }
+
+      console.log(`\n[0/4] Resetting app collections in database "${connectedDb}"...`);
+      await Promise.all([
+        Message.deleteMany({}),
+        Notification.deleteMany({}),
+        Application.deleteMany({}),
+        Opening.deleteMany({}),
+        Student.deleteMany({}),
+        Recruiter.deleteMany({}),
+        User.deleteMany({}),
+      ]);
+      console.log('  ✓ Emptied User, Student, Recruiter, Opening, Application, Message, and Notification collections.');
     }
 
     // -------------------------------------------------------------
-    // 2. ADMIN & RECRUITERS (CLEAN REALISTIC NAMES)
+    // 1. ADMIN & RECRUITERS
     // -------------------------------------------------------------
-    console.log('\n[2/5] Upserting Admin & Recruiters with company names...');
+    console.log('\n[1/4] Upserting admin and recruiter accounts & profiles...');
 
-    const admin = await upsertUser({
-      name: 'System Administrator',
-      email: 'admin@talentmatch.com',
-      password: 'AdminPassword123!',
-      role: 'admin',
-      status: 'approved',
-    });
+    const admin = await upsertUser(ACCOUNTS.admin);
 
-    const approvedRecruiter = await upsertUser({
-      name: 'Priya Nair',
-      email: 'recruiter.approved@talentmatch.com',
-      password: 'RecruiterPassword123!',
-      role: 'recruiter',
-      status: 'approved',
-    });
+    const approvedRecruiter = await upsertUser(ACCOUNTS.approvedRecruiter);
     await Recruiter.findOneAndUpdate(
       { userId: approvedRecruiter._id },
       {
-        userId: approvedRecruiter._id,
-        companyName: 'Nexus Tech Global',
-        websiteUrl: 'https://nexustech.io',
+        $set: {
+          userId: approvedRecruiter._id,
+          companyName: ACCOUNTS.approvedRecruiter.companyName,
+          websiteUrl: ACCOUNTS.approvedRecruiter.websiteUrl,
+        },
       },
-      { upsert: true, returnDocument: 'after' }
+      { upsert: true, returnDocument: 'after', runValidators: true }
     );
 
-    const pendingRecruiter = await upsertUser({
-      name: 'Rohan Mehta',
-      email: 'recruiter.pending@talentmatch.com',
-      password: 'RecruiterPassword123!',
-      role: 'recruiter',
-      status: 'pending',
-    });
+    const pendingRecruiter = await upsertUser(ACCOUNTS.pendingRecruiter);
     await Recruiter.findOneAndUpdate(
       { userId: pendingRecruiter._id },
       {
-        userId: pendingRecruiter._id,
-        companyName: 'Apex Innovations',
-        websiteUrl: 'https://apexinnovations.dev',
+        $set: {
+          userId: pendingRecruiter._id,
+          companyName: ACCOUNTS.pendingRecruiter.companyName,
+          websiteUrl: ACCOUNTS.pendingRecruiter.websiteUrl,
+        },
       },
-      { upsert: true, returnDocument: 'after' }
+      { upsert: true, returnDocument: 'after', runValidators: true }
     );
     console.log('  ✓ Admin, Priya Nair (Nexus Tech Global), and Rohan Mehta (Apex Innovations) upserted.');
 
     // -------------------------------------------------------------
-    // 3. FIVE REAL STUDENT PROFILES + GITHUB API FETCH
+    // 2. FIVE STUDENT ACCOUNTS & FIXED PROFILES
     // -------------------------------------------------------------
-    console.log('\n[3/5] Fetching real GitHub stats and upserting 5 student profiles...');
+    console.log('\n[2/4] Upserting 5 student accounts and fixed profiles...');
 
-    const STUDENTS_CONFIG = [
-      {
-        name: 'Ashutosh M',
-        email: 'ashutosh.m@talentmatch.com',
-        githubUsername: 'Ashutosh-ves',
-      },
-      {
-        name: 'Shivam M',
-        email: 'shivam.m@talentmatch.com',
-        githubUsername: 'Thetwobraincells',
-      },
-      {
-        name: 'Shivam K',
-        email: 'shivam.k@talentmatch.com',
-        githubUsername: 'ShivammKshirsagar',
-      },
-      {
-        name: 'Maanas C',
-        email: 'maanas.c@talentmatch.com',
-        githubUsername: 'MVC2408',
-      },
-      {
-        name: 'Swayam M',
-        email: 'swayam.m@talentmatch.com',
-        githubUsername: 'swayammankar',
-      },
-    ];
-
-    const githubSummaryTable = [];
-    const failedFetches = [];
     const seededStudents = {};
+    const studentEntries = Object.entries(students);
 
-    for (const studentDef of STUDENTS_CONFIG) {
+    for (const [key, def] of studentEntries) {
+      const email = `${key}@${EMAIL_DOMAIN}`;
       const user = await upsertUser({
-        name: studentDef.name,
-        email: studentDef.email,
-        password: 'StudentPassword123!',
+        name: def.name,
+        email,
+        password: ACCOUNTS.studentPassword,
         role: 'student',
         status: 'approved',
       });
 
-      const existingProfile = await Student.findOne({ userId: user._id });
-      const override = PROFILE_OVERRIDES[studentDef.email] || { extraSkills: [], interests: [] };
-
-      let githubStats = existingProfile?.githubStats || { contributions: 0, topLanguages: [], repoCount: 0 };
-      let fetchSuccess = false;
-
-      try {
-        const fetchedStats = await fetchGithubUserData(studentDef.githubUsername);
-        if (fetchedStats) {
-          githubStats = fetchedStats;
-          fetchSuccess = true;
-        }
-      } catch (err) {
-        console.warn(`  ⚠️  [WARNING] Could not fetch GitHub metrics for ${studentDef.name} (@${studentDef.githubUsername}): ${err.message}`);
-        failedFetches.push({ name: studentDef.name, username: studentDef.githubUsername, error: err.message });
-        if (!existingProfile?.githubStats?.repoCount) {
-          githubStats = { contributions: 0, topLanguages: [], repoCount: 0 };
-        }
-      }
-
-      // Compute skills: fetched topLanguages (max 5) + extraSkills from PROFILE_OVERRIDES
-      const topLangs = Array.isArray(githubStats.topLanguages) ? githubStats.topLanguages.slice(0, 5) : [];
-      const combinedSkills = Array.from(new Set([...topLangs, ...(override.extraSkills || [])]));
-      const availability = 'Internship';
-      const interests = override.interests && override.interests.length > 0
-        ? override.interests
-        : ['Open Source', 'Web Development'];
-
       const studentDoc = await Student.findOneAndUpdate(
         { userId: user._id },
         {
-          userId: user._id,
-          skills: combinedSkills,
-          interests,
-          availability,
-          githubUsername: studentDef.githubUsername,
-          githubStats,
-          linkedinUrl: '',
-          portfolioUrl: '',
+          $set: {
+            userId: user._id,
+            skills: def.skills,
+            interests: def.interests,
+            availability: def.availability,
+            githubUsername: def.githubUsername,
+            githubStats: def.githubStats,
+            linkedinUrl: '',
+            portfolioUrl: '',
+          },
         },
-        { upsert: true, returnDocument: 'after' }
+        { upsert: true, returnDocument: 'after', runValidators: true }
       );
 
-      seededStudents[studentDef.email] = { user, studentDoc };
-
-      githubSummaryTable.push({
-        'Student Name': studentDef.name,
-        Email: studentDef.email,
-        Availability: availability,
-        'GitHub Username': `@${studentDef.githubUsername}`,
-        'Repo Count': githubStats.repoCount ?? 0,
-        'Contributions (YTD)': githubStats.contributions ?? 0,
-        'Top Languages': (githubStats.topLanguages || []).join(', ') || 'None',
-        'API Fetch Status': fetchSuccess ? 'Live API Success' : (githubStats.repoCount ? 'Retained Cache' : 'Empty (Failed)'),
-      });
+      seededStudents[key] = { user, studentDoc };
     }
+    console.log(`  ✓ ${studentEntries.length} student profiles upserted from seedData.js (no network calls).`);
 
     // -------------------------------------------------------------
-    // 4. REALISTIC JOB OPENINGS (OWNED BY PRIYA NAIR / NEXUS TECH)
+    // 3. OPENINGS (OWNED BY PRIYA NAIR / NEXUS TECH GLOBAL)
     // -------------------------------------------------------------
-    console.log('\n[4/5] Upserting realistic job openings...');
-
-    const OPENINGS_CONFIG = [
-      {
-        title: 'Frontend Developer Intern',
-        status: 'active',
-        availabilityNeeds: 'Internship',
-        requiredSkills: ['React', 'JavaScript', 'Tailwind CSS', 'HTML'],
-        description:
-          'Join our core engineering team to build responsive, accessible web interfaces using React, JavaScript, and Tailwind CSS. You will collaborate closely with UI designers and senior engineers to deliver seamless user experiences.',
-      },
-      {
-        title: 'Backend Developer Intern',
-        status: 'active',
-        availabilityNeeds: 'Internship',
-        requiredSkills: ['Python', 'JavaScript', 'Node.js', 'Docker'],
-        description:
-          'Work alongside platform engineers to develop scalable REST APIs, microservices, and containerized backends using Python, Node.js, and Docker. You will contribute to database performance optimizations, automated testing pipelines, and cloud service deployments.',
-      },
-      {
-        title: 'Open-Source Contributor: Developer Tooling',
-        status: 'draft',
-        availabilityNeeds: 'Part-time',
-        requiredSkills: ['TypeScript', 'Python', 'Git'],
-        description:
-          'Help design and maintain developer tools, CLI utilities, and open-source SDKs across TypeScript and Python ecosystems. You will triage community feedback, improve documentation and automated CI/CD workflows, and author modular open-source libraries.',
-      },
-    ];
+    console.log('\n[3/4] Upserting job openings...');
 
     const seededOpenings = {};
-    for (const opDef of OPENINGS_CONFIG) {
+    const openingEntries = Object.entries(openings);
+
+    for (const [key, def] of openingEntries) {
+      const createdAt = new Date(now - def.daysAgo * DAY_MS);
       const opening = await Opening.findOneAndUpdate(
-        { recruiterId: approvedRecruiter._id, title: opDef.title },
+        { recruiterId: approvedRecruiter._id, title: def.title },
         {
-          recruiterId: approvedRecruiter._id,
-          title: opDef.title,
-          description: opDef.description,
-          requiredSkills: opDef.requiredSkills,
-          availabilityNeeds: opDef.availabilityNeeds,
-          status: opDef.status,
+          $set: {
+            recruiterId: approvedRecruiter._id,
+            title: def.title,
+            description: def.description,
+            requiredSkills: def.requiredSkills,
+            availabilityNeeds: def.availabilityNeeds,
+            status: def.status,
+            createdAt,
+          },
         },
-        { upsert: true, returnDocument: 'after' }
+        { upsert: true, returnDocument: 'after', runValidators: true }
       );
-      seededOpenings[opDef.title] = opening;
+      seededOpenings[key] = opening;
       console.log(`  ✓ Opening "${opening.title}" (${opening.status}) upserted.`);
     }
 
     // -------------------------------------------------------------
-    // 5. DEMO MODE DATA SEEDING (APPLICATIONS, CHAT, NOTIFICATIONS)
+    // 4. DEMO DATA (APPLICATIONS, MESSAGES, NOTIFICATIONS)
     // -------------------------------------------------------------
-    let demoApplicationsReport = [];
+    const demoApplicationsReport = [];
     if (isDemo) {
-      console.log('\n[5/5] Demo mode active: Upserting applications, conversation, and notifications...');
+      console.log('\n[4/4] Demo mode active: Upserting applications, messages, and notifications...');
 
-      for (const demoApp of DEMO_APPLICATIONS) {
-        const studentInfo = seededStudents[demoApp.studentEmail];
-        const opening = seededOpenings[demoApp.openingTitle];
+      // One recruiter_approved notification to Priya (read, dated before oldest opening)
+      await Notification.findOneAndUpdate(
+        {
+          userId: approvedRecruiter._id,
+          type: 'recruiter_approved',
+          applicationId: { $exists: false },
+        },
+        {
+          $set: {
+            userId: approvedRecruiter._id,
+            type: 'recruiter_approved',
+            message: 'Your recruiter account has been approved! You can now create and post job openings.',
+            isRead: true,
+            createdAt: new Date(now - 50 * DAY_MS),
+          },
+        },
+        { upsert: true, returnDocument: 'after', runValidators: true }
+      );
+
+      for (const appDef of applications) {
+        const studentInfo = seededStudents[appDef.student];
+        const opening = seededOpenings[appDef.opening];
 
         if (!studentInfo || !opening) {
-          console.warn(`  ⚠️  Skipping demo application for ${demoApp.studentEmail} -> ${demoApp.openingTitle} (missing record)`);
-          continue;
+          throw new Error(`Invalid application seed entry: student="${appDef.student}", opening="${appDef.opening}"`);
         }
 
-        const { score: matchScore, breakdown: matchBreakdown } = computeMatch(studentInfo.studentDoc, opening);
+        const { score: matchScore } = computeMatch(studentInfo.studentDoc, opening);
+        const appliedAt = new Date(now - appDef.daysAgo * DAY_MS);
+        const isRead = appDef.daysAgo > 7;
 
         const app = await Application.findOneAndUpdate(
           { studentId: studentInfo.user._id, openingId: opening._id },
           {
             $set: {
-              status: demoApp.status,
-              matchScore,
-            },
-            $setOnInsert: {
               studentId: studentInfo.user._id,
               openingId: opening._id,
-              appliedAt: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000), // 3 days ago
+              status: appDef.status,
+              matchScore,
+              appliedAt,
             },
           },
-          { upsert: true, returnDocument: 'after' }
+          { upsert: true, returnDocument: 'after', runValidators: true }
         );
 
-        // 5a. Seed Recruiter Notification: "application_received"
+        // Recruiter notification: application_received
         await Notification.findOneAndUpdate(
           {
             userId: approvedRecruiter._id,
@@ -424,35 +289,34 @@ async function seed() {
           },
           {
             $set: {
-              message: `${studentInfo.user.name} applied to ${opening.title}`,
-              isRead: false,
-            },
-            $setOnInsert: {
               userId: approvedRecruiter._id,
               type: 'application_received',
+              message: `${studentInfo.user.name} applied to ${opening.title}`,
               applicationId: app._id,
               openingId: opening._id,
-              createdAt: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000),
+              isRead,
+              createdAt: appliedAt,
             },
           },
-          { upsert: true, returnDocument: 'after' }
+          { upsert: true, returnDocument: 'after', runValidators: true }
         );
 
-        // 5b. Seed Student Notification (shortlisted/accepted/rejected only)
-        if (['shortlisted', 'accepted', 'rejected'].includes(demoApp.status)) {
+        // Student notification (shortlisted, accepted, rejected)
+        if (['shortlisted', 'accepted', 'rejected'].includes(appDef.status)) {
           let notifType;
           let notifMessage;
-          if (demoApp.status === 'shortlisted') {
+          if (appDef.status === 'shortlisted') {
             notifType = 'application_shortlisted';
             notifMessage = `Your application for "${opening.title}" has been shortlisted!`;
-          } else if (demoApp.status === 'accepted') {
+          } else if (appDef.status === 'accepted') {
             notifType = 'application_accepted';
             notifMessage = `Congratulations! Your application for "${opening.title}" has been accepted!`;
-          } else if (demoApp.status === 'rejected') {
+          } else {
             notifType = 'application_rejected';
             notifMessage = `Your application for "${opening.title}" was not selected.`;
           }
 
+          const statusNotifCreatedAt = new Date(Math.min(appliedAt.getTime() + 12 * HOUR_MS, now));
           await Notification.findOneAndUpdate(
             {
               userId: studentInfo.user._id,
@@ -461,104 +325,103 @@ async function seed() {
             },
             {
               $set: {
-                message: notifMessage,
-                isRead: false,
-              },
-              $setOnInsert: {
                 userId: studentInfo.user._id,
                 type: notifType,
+                message: notifMessage,
                 applicationId: app._id,
                 openingId: opening._id,
-                createdAt: new Date(Date.now() - 1 * 24 * 60 * 60 * 1000),
+                isRead,
+                createdAt: statusNotifCreatedAt,
               },
             },
-            { upsert: true, returnDocument: 'after' }
+            { upsert: true, returnDocument: 'after', runValidators: true }
           );
         }
 
-        // 5c. Seed short 4-message conversation on the shortlisted application only if no messages exist yet
-        let messagesSeeded = false;
-        if (demoApp.status === 'shortlisted') {
+        // Messages: create only when that application has none
+        let messageStatus = '0';
+        if (Array.isArray(appDef.messages) && appDef.messages.length > 0) {
           const existingMsgCount = await Message.countDocuments({ applicationId: app._id });
           if (existingMsgCount === 0) {
-            const now = Date.now();
-            await Message.create([
-              {
-                applicationId: app._id,
-                senderId: approvedRecruiter._id,
-                text: 'Hi Ashutosh, thank you for applying! We were impressed by your React and full-stack projects on GitHub.',
-                timestamp: new Date(now - 30 * 60 * 1000),
-              },
-              {
-                applicationId: app._id,
-                senderId: studentInfo.user._id,
-                text: "Hi Priya, thank you! I'm really excited about Nexus Tech Global's product roadmap.",
-                timestamp: new Date(now - 25 * 60 * 1000),
-              },
-              {
-                applicationId: app._id,
-                senderId: approvedRecruiter._id,
-                text: "We'd love to schedule a 30-minute introductory call this week. Would Thursday afternoon work for you?",
-                timestamp: new Date(now - 18 * 60 * 1000),
-              },
-              {
-                applicationId: app._id,
-                senderId: studentInfo.user._id,
-                text: 'Thursday afternoon works great for me! Looking forward to discussing the role.',
-                timestamp: new Date(now - 10 * 60 * 1000),
-              },
-            ]);
-            messagesSeeded = true;
+            const firstMsgTime = appliedAt.getTime() + DAY_MS;
+            const docs = appDef.messages.map(([fromRecruiter, text], idx) => ({
+              applicationId: app._id,
+              senderId: fromRecruiter ? approvedRecruiter._id : studentInfo.user._id,
+              text,
+              timestamp: new Date(firstMsgTime + idx * 5 * MINUTE_MS),
+            }));
+            await Message.create(docs);
+            messageStatus = `${docs.length} (created)`;
+          } else {
+            messageStatus = `${existingMsgCount} (retained)`;
           }
         }
 
         demoApplicationsReport.push({
-          Student: studentInfo.user.name,
-          Email: studentInfo.user.email,
-          Opening: opening.title,
+          Student: appDef.student,
+          Opening: appDef.opening,
           Status: app.status,
-          'Match Score': `${app.matchScore}%`,
-          'Conversation Seeded': demoApp.status === 'shortlisted' ? (messagesSeeded ? '4 messages (Created)' : '4 messages (Retained)') : 'None',
+          matchScore: app.matchScore,
+          Messages: messageStatus,
         });
       }
     } else {
-      console.log('\n[5/5] Standard mode: Skipping demo applications (run `npm run seed:demo` for pipeline data).');
+      console.log('\n[4/4] Standard mode: Skipping applications, messages, and notifications (run `npm run seed:demo` for demo data).');
     }
 
     // -------------------------------------------------------------
-    // 6. OUTPUT & SUMMARY TABLES
+    // 5. OUTPUT & SUMMARY TABLES
     // -------------------------------------------------------------
     console.log('\n=============================================================');
     console.log('             TALENT MATCH DEMO CREDENTIALS                   ');
     console.log('=============================================================');
     console.table([
-      { Role: 'Admin', Name: admin.name, Email: admin.email, Password: 'AdminPassword123!', Status: admin.status },
-      { Role: 'Approved Recruiter', Name: approvedRecruiter.name, Email: approvedRecruiter.email, Password: 'RecruiterPassword123!', Status: approvedRecruiter.status },
-      { Role: 'Pending Recruiter', Name: pendingRecruiter.name, Email: pendingRecruiter.email, Password: 'RecruiterPassword123!', Status: pendingRecruiter.status },
-      ...STUDENTS_CONFIG.map((s, idx) => ({
+      { Role: 'Admin', Name: admin.name, Email: admin.email, Password: ACCOUNTS.admin.password, Status: admin.status },
+      { Role: 'Approved Recruiter', Name: approvedRecruiter.name, Email: approvedRecruiter.email, Password: ACCOUNTS.approvedRecruiter.password, Status: approvedRecruiter.status },
+      { Role: 'Pending Recruiter', Name: pendingRecruiter.name, Email: pendingRecruiter.email, Password: ACCOUNTS.pendingRecruiter.password, Status: pendingRecruiter.status },
+      ...studentEntries.map(([key, def], idx) => ({
         Role: `Student ${idx + 1}`,
-        Name: s.name,
-        Email: s.email,
-        Password: 'StudentPassword123!',
+        Name: def.name,
+        Email: `${key}@${EMAIL_DOMAIN}`,
+        Password: ACCOUNTS.studentPassword,
         Status: 'approved',
       })),
     ]);
 
-    console.log('\n=============================================================');
-    console.log('              FETCHED GITHUB METRICS SUMMARY                 ');
-    console.log('=============================================================');
-    console.table(githubSummaryTable);
+    const [
+      userCount,
+      recruiterCount,
+      studentCount,
+      openingCount,
+      applicationCount,
+      messageCount,
+      notificationCount,
+    ] = await Promise.all([
+      User.countDocuments(),
+      Recruiter.countDocuments(),
+      Student.countDocuments(),
+      Opening.countDocuments(),
+      Application.countDocuments(),
+      Message.countDocuments(),
+      Notification.countDocuments(),
+    ]);
 
-    if (failedFetches.length > 0) {
-      console.log('\n⚠️  FAILED GITHUB FETCHES:');
-      console.table(failedFetches);
-    } else {
-      console.log('\n✓ All GitHub profiles successfully resolved.');
-    }
+    console.log('\n=============================================================');
+    console.log('                  DATABASE DOCUMENT COUNTS                   ');
+    console.log('=============================================================');
+    console.table([
+      { Collection: 'users', Count: userCount },
+      { Collection: 'recruiters', Count: recruiterCount },
+      { Collection: 'students', Count: studentCount },
+      { Collection: 'openings', Count: openingCount },
+      { Collection: 'applications', Count: applicationCount },
+      { Collection: 'messages', Count: messageCount },
+      { Collection: 'notifications', Count: notificationCount },
+    ]);
 
     if (isDemo && demoApplicationsReport.length > 0) {
       console.log('\n=============================================================');
-      console.log('               SEEDED DEMO APPLICATION PIPELINE             ');
+      console.log('               SEEDED DEMO APPLICATIONS                      ');
       console.log('=============================================================');
       console.table(demoApplicationsReport);
     }

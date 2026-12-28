@@ -169,10 +169,10 @@ export function AdminDashboard() {
         />
       )}
 
-      {/* Desktop Table (>= 700px) */}
+      {/* Desktop Table (>= 1024px) */}
       {!isLoading && !error && recruiters.length > 0 && (
         <>
-          <div className="hidden min-[700px]:block bg-white border-[1.5px] border-[#dcdcdc] rounded-[24px] overflow-hidden">
+          <div className="hidden lg:block bg-white border-[1.5px] border-[#dcdcdc] rounded-[24px] overflow-hidden">
             <table className="w-full border-collapse">
               <thead>
                 <tr className="font-mono text-xs text-[#595959] border-b border-[#e5e5e5]">
@@ -260,8 +260,8 @@ export function AdminDashboard() {
             </table>
           </div>
 
-          {/* Mobile Stacked Cards (< 700px) */}
-          <div className="min-[700px]:hidden flex flex-col gap-3">
+          {/* Stacked Cards (< 1024px) */}
+          <div className="lg:hidden flex flex-col gap-3">
             {recruiters.map((recruiter) => {
               const companyName =
                 recruiter.companyName || recruiter.name || 'Company';
